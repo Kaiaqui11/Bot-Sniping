@@ -156,6 +156,9 @@ class RiskGuard:
         d = utc_day(now_ms)
         if self.st.dia == d:
             return False
+        keep = None
+        if self.cfg.pausa_ms and self.st.bloqueio and self.st.desbloqueio_ms and now_ms < self.st.desbloqueio_ms:
+            keep = (self.st.bloqueio, self.st.motivo, self.st.bloqueado_em_ms, self.st.desbloqueio_ms)
         self.st.dia = d
         self.st.patrimonio_inicio_dia = None
         self.st.perdas_no_dia = 0
@@ -170,6 +173,8 @@ class RiskGuard:
         self.st.contados = []
         self.st.perdas_do_dia = []
         self.st.recuperacao_pendente = True
+        if keep:   # pesquisa de pausa fixa: a pausa atravessa a meia-noite ate acabar
+            self.st.bloqueio, self.st.motivo, self.st.bloqueado_em_ms, self.st.desbloqueio_ms = keep
         return True
 
     def confirmar_recuperacao(self, equity: Decimal, checks: dict[str, bool]) -> list[str]:

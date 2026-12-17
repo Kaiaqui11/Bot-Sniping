@@ -222,7 +222,8 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
                   costs: CostModel, start_equity=D("1000"), risk_pct=D("0.0025"),
                   max_positions: int = 10, max_exposure=D("1"), refine: dict | None = None,
                   label: str = "carteira", max_open_risk=None, trade_from_ms: int | None = None,
-                  daily_loss=None, max_drawdown_block=None, guard=None, shadow: bool = True) -> Result:
+                  daily_loss=None, max_drawdown_block=None, guard=None, shadow: bool = True,
+                  risk_scale=None) -> Result:
     """bars[(simbolo, intervalo)] e daily[simbolo] = listas de Candle; rules[simbolo] = SymbolRules.
     trade_from_ms: sinais antes deste instante sao ignorados (os candles anteriores servem so de
     historico; usado para avaliar a reserva final sem vazar operacoes do periodo de desenvolvimento).
@@ -235,9 +236,11 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
     Bloqueio com fechar_posicoes_no_bloqueio: as outras posicoes saem a mercado na abertura do proximo
     candle de cada uma (primeira oportunidade executavel no backtest).
     shadow: simula as operacoes recusadas pelo bloqueio e a continuacao das saidas forcadas, cada uma
-    sozinha, sem afetar patrimonio, contadores ou posicoes (res.shadow)."""
+    sozinha, sem afetar patrimonio, contadores ou posicoes (res.shadow).
+    risk_scale (so pesquisa): funcao (t, patrimonio, pico, spec, candles ate o sinal) -> fator em [0, 1]
+    aplicado ao risco do perfil. Limitado a 1: nenhum metodo pesquisado pode AUMENTAR o risco."""
     from .risk_guard import RiskGuard
-    g = RiskGuard(guard) if guard is not None else None
+    g = (guard if isinstance(guard, RiskGuard) else RiskGuard(guard)) if guard is not None else None
     seq_counter = [0]
     shadow_jobs: list = []
     res = Result(label, costs, D(start_equity))
@@ -407,6 +410,11 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
                         shadow_jobs.append(("entrada_recusada", si, i, sig, eq, t))
                     continue
                 rp = rp * fator
+            if risk_scale is not None:
+                rp = rp * min(ONE, max(ZERO, D(risk_scale(t, eq, peak[0], spec, sl.bars[:i]))))
+                if rp <= 0:
+                    res.skipped.append((spec.nome, fmt_utc(sig.signal_open_time), "risco reduzido a zero"))
+                    continue
             if max_open_risk is not None and open_risk_now() + eq * rp > D(max_open_risk) * eq:
                 res.skipped.append((spec.nome, fmt_utc(sig.signal_open_time),
                                     f"risco aberto somado passaria de {D(max_open_risk) * 100}% do patrimonio"))
@@ -446,6 +454,7 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
                 close_pos(sl, c, motivo, px, amb, resolved)
         if trade_from_ms is None or t >= trade_from_ms:
             res.equity_curve.append((t, equity_now()))
+            peak[0] = max(peak[0], res.equity_curve[-1][1])
             if daily_loss is not None or max_drawdown_block is not None:
                 limits_block(t)   # acompanha inicio do dia e pico a cada fechamento
         after_guard_event(c.close_time)   # limite financeiro com o preco marcado neste fechamento

@@ -454,6 +454,24 @@ def cmd_status(cfg, args):
     for k, v in st.blocks().items():
         print(f"  bloqueio {k}: {v}")
     print(f"Patrimonio do robo: {st.get('patrimonio', '-')}   pico: {st.get('pico_patrimonio', '-')}")
+    pan = st.get("painel_risco")
+    if pan:
+        p_ = json.loads(pan)
+        falta = p_.get("ms_ate_desbloqueio")
+        print("Risco (disjuntor diario):")
+        print(f"  estado {p_['estado']}   perfil {p_.get('perfil_risco')}   risco/operacao "
+              f"{D(p_['risco_por_operacao']):.2f} USDT (teto 2%)   modelo {p_['modelo_bloqueio']} ({p_['max_perdas']} perdas)")
+        print(f"  dia UTC {p_['dia_utc']}: patrimonio inicial {p_['patrimonio_inicio_dia']}, atual {p_['patrimonio_atual']}, "
+              f"resultado {p_['resultado_dia']}")
+        print(f"  perdas seguidas {p_['perdas_seguidas']}   perdas hoje {p_['perdas_no_dia']}   limite diario "
+              f"{p_['perda_diaria_max_pct']}%   orcamento restante {p_['orcamento_restante']}   risco reservado "
+              f"{p_['risco_reservado']}")
+        print(f"  queda atual {D(p_['queda_atual_pct']):.2f}%   exposicao {D(p_['exposicao']):.2f} USDT")
+        if p_.get("bloqueio"):
+            print(f"  BLOQUEADO: {p_['bloqueio']} ({p_['motivo']}); libera em "
+                  f"{(falta or 0) / 3_600_000:.1f} h, depois da conferencia do novo dia")
+        print(f"  operacoes-sombra: {p_['sombra_operacoes']} (lucrativas {p_['sombra_lucrativas']}, perdedoras "
+              f"{p_['sombra_perdedoras']}, resultado hipotetico {p_['sombra_resultado']} USDT; nao afeta o patrimonio)")
     ops = st.open_positions()
     print(f"Posicoes abertas: {len(ops)}")
     for p in ops:

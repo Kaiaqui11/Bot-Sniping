@@ -287,3 +287,27 @@ def test_orcamento_diario_reduz_a_posicao_no_runner(tmp_path):
     assert D(p.planned_r) * D("1.10") <= D("20") + D("0.01")
     assert any(e["kind"] == "risco_reduzido" for e in r.store.events(limit=50))
     assert any(e["kind"] == "limites_incompativeis" for e in r.store.events(limit=200))
+
+
+def test_painel_aparece_no_status(tmp_path, capsys):
+    from adabot.cli import main
+    r, clock, *_ = _env(tmp_path)
+    for s in ("A", "B", "C"):
+        _closed(r, s, "-2", clock())
+    r.guard_cycle()
+    cfgp = tmp_path / "c.toml"
+    cfgp.write_text(f'[mercado]\nbanco = "{(tmp_path / "db.sqlite").as_posix()}"\nsimbolos=["ADAUSDT"]\n')
+    assert main(["--config", str(cfgp), "status"]) == 0
+    out = capsys.readouterr().out
+    assert "disjuntor diario" in out and "BLOQUEADO: CONSECUTIVE_LOSS_LIMIT" in out and "perdas seguidas 3" in out
+
+
+def test_pausa_de_pesquisa_atravessa_a_meia_noite():
+    g = guard(pausa_ms=6 * 3_600_000)
+    t = T0 - 3_600_000 + 86_400_000 - 2 * 3_600_000    # 22:00 UTC
+    for i in range(3):
+        g.registrar_fechamento(i + 1, t, D("-1"))
+    assert g.st.bloqueio
+    g.novo_dia_se_preciso(t + 3 * 3_600_000)            # 01:00 do dia seguinte: pausa ainda vale
+    assert g.st.bloqueio and g.bloqueado(t + 3 * 3_600_000)
+    assert not g.bloqueado(t + 6 * 3_600_000 + 1)
