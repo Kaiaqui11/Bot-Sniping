@@ -44,6 +44,10 @@ class CostModel:
     def stop_fill_price(self, stop_trigger: Decimal) -> Decimal:
         return D(stop_trigger) * (ONE - self.stop_slippage)
 
+    def market_sell_price(self, ref: Decimal) -> Decimal:
+        """Venda a mercado (saida por sinal ou emergencia): bid = meio spread abaixo + deslizamento."""
+        return D(ref) * (ONE - self.half_spread - self.entry_slippage)
+
 
 @dataclass
 class TradePlan:
@@ -63,7 +67,21 @@ class TradePlan:
     spend: Decimal = ZERO
     risk_1r: Decimal = ZERO              # perda estimada no stop (moeda de cotacao)
     capped_by_cash: bool = False
+    loss_per_unit: Decimal = ZERO        # perda estimada por ADA comprada se sair no stop
     targets: dict = field(default_factory=dict)   # k -> TargetInfo
+
+    @property
+    def cost_share(self) -> Decimal:
+        """Fracao do 1R que e custo (taxas, spread, deslizamento) e nao distancia tecnica ate o stop.
+
+        perda por unidade = entrada_estimada - stop_estimado*(1-taxa)^2
+        parte tecnica     = preco_ref - stop_disparo
+        custo             = perda - parte tecnica
+        """
+        if self.entry_ref <= 0 or self.stop_trigger <= 0 or self.loss_per_unit <= 0:
+            return ONE
+        tech = self.entry_ref - self.stop_trigger
+        return (self.loss_per_unit - tech) / self.loss_per_unit
 
     @property
     def planned_r(self) -> Decimal:
@@ -90,7 +108,9 @@ def _risk_for(q: Decimal, p: Decimal, s_fill: Decimal, rules: SymbolRules, c: Co
 
 def plan_trade(equity, cash, entry_ref, stop_trigger, rules: SymbolRules, costs: CostModel,
                risk_pct=D("0.0025"), multiples=(D("2"), D("2.5")),
-               max_exposure_pct=D("1")) -> TradePlan:
+               max_exposure_pct=D("1"), max_cost_share=None) -> TradePlan:
+    """Planeja uma compra. `multiples` vazio = sem alvo fixo (saida por canal ou sinal).
+    `max_cost_share` (ex.: 0.30) recusa operacoes em que o custo passa dessa fracao do 1R."""
     equity, cash, entry_ref = D(equity), D(cash), D(entry_ref)
     stop_trigger = rules.round_price_down(D(stop_trigger))
     plan = TradePlan(ok=False, equity=equity, entry_ref=entry_ref, stop_trigger=stop_trigger)
@@ -105,6 +125,15 @@ def plan_trade(equity, cash, entry_ref, stop_trigger, rules: SymbolRules, costs:
         return plan
 
     loss_per_unit = plan.entry_price - (ONE - costs.taker_fee) * plan.stop_fill * (ONE - costs.taker_fee)
+    plan.loss_per_unit = loss_per_unit
+    if loss_per_unit <= 0:
+        plan.reasons.append("perda por unidade nao positiva: stop acima do preco estimado")
+        return plan
+    if max_cost_share is not None and plan.cost_share > D(max_cost_share):
+        plan.reasons.append(
+            f"piso de stop por custo: custos seriam {plan.cost_share * 100:.1f}% do 1R "
+            f"(limite {D(max_cost_share) * 100:.0f}%); stop tecnico curto demais")
+        return plan
     q = rules.round_qty_down(plan.risk_budget / loss_per_unit)
     max_q = rules.round_qty_down(min(cash, equity * D(max_exposure_pct)) / plan.entry_price)
     if q > max_q:
@@ -149,6 +178,15 @@ def plan_trade(equity, cash, entry_ref, stop_trigger, rules: SymbolRules, costs:
     return plan
 
 
+def net_qty_and_fee(executed_qty: Decimal, fills: list[dict], base_asset: str):
+    """Quantidade liquida recebida e comissoes por ativo, a partir dos 'fills' da Binance."""
+    fees: dict[str, Decimal] = {}
+    for f in fills or []:
+        a = f.get("commissionAsset", "")
+        fees[a] = fees.get(a, ZERO) + D(f.get("commission", "0"))
+    return D(executed_qty) - fees.get(base_asset, ZERO), fees
+
+
 def explain(plan: TradePlan, rules: SymbolRules, costs: CostModel) -> str:
     """Texto passo a passo para conferencia manual."""
     from .decimals import money
@@ -178,6 +216,8 @@ def explain(plan: TradePlan, rules: SymbolRules, costs: CostModel) -> str:
              f"= {stop_proc:.4f} {Q}")
     L.append(f"  1R estimado = {plan.spend:.4f} - {stop_proc:.4f} = {plan.risk_1r:.4f} {Q} "
              f"(orcamento {plan.risk_budget:.4f})")
+    if plan.loss_per_unit > 0:
+        L.append(f"  parte do 1R que e custo (taxas+spread+deslizamento): {plan.cost_share * 100:.1f}%")
     if plan.capped_by_cash:
         L.append("  ATENCAO: posicao limitada pelo saldo/exposicao maxima; alvos usam o 1R real.")
     for k, t in plan.targets.items():

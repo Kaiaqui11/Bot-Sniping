@@ -1,0 +1,10 @@
+# /etc/systemd/system/adabot-backup.timer  (backup a cada 6 horas)
+[Unit]
+Description=Backup periodico do adabot
+
+[Timer]
+OnCalendar=*-*-* 00/6:15:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

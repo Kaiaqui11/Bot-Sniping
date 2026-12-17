@@ -73,7 +73,7 @@ class SymbolRules:
         return errs
 
 
-def parse_symbol_rules(exchange_info: dict, symbol: str = "ADABRL") -> SymbolRules:
+def parse_symbol_rules(exchange_info: dict, symbol: str = "ADAUSDT") -> SymbolRules:
     sym = next((s for s in exchange_info.get("symbols", []) if s["symbol"] == symbol), None)
     if sym is None:
         raise ValueError(f"Simbolo {symbol} nao encontrado no exchangeInfo")

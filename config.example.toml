@@ -1,21 +1,29 @@
-# Copie para config.toml e ajuste. Nao coloque chaves de API aqui.
+# Copie para config.toml e ajuste. NAO coloque chaves de API aqui (use /etc/adabot/adabot.env).
+# Cada parametro esta explicado no README, secao "Parametros: o que e, de onde vem, qual a evidencia".
 
 [modo]
-modo = "paper"                # backtest | paper (padrao). O modo live sera ativado em etapa futura.
+modo = "paper"                 # backtest | paper (padrao) | testnet | live
 
 [mercado]
-simbolo = "ADAUSDT"
-base_url = "https://api.binance.com"
+# Pares contra USDT. ADA e o principal; os outros aumentam a frequencia e tem mais liquidez.
+simbolos = ["ADAUSDT", "BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT"]
+base_url = "https://api.binance.com"     # dados publicos; alternativa: https://data-api.binance.vision
 banco = "data/adabot.sqlite"
-fuso_relatorios = "America/Sao_Paulo"   # so para exibicao; internamente tudo e UTC
+fuso_relatorios = "America/Sao_Paulo"    # so para exibicao; internamente tudo e UTC
 
-[risco]                        # valores na moeda de cotacao (USDT)
-patrimonio_inicial = 1000      # ficticio
+[risco]                        # paper e backtest (valores em USDT, ficticios)
+patrimonio_inicial = 1000
 risco_por_operacao = 0.0025    # 0,25% do patrimonio = 2,50 USDT com 1.000
-exposicao_maxima = 1.0         # fracao do patrimonio que uma posicao pode ocupar
-alvos_r = [2, 2.5]
+exposicao_maxima = 1.0         # soma das posicoes <= 100% do patrimonio (Spot, sem alavancagem)
+risco_aberto_maximo = 0.01     # perda somada se TODAS as posicoes abertas batessem no stop: <= 1%
+max_posicoes = 6
 
-[custos]                       # ESTIMATIVAS: confira com a sua conta antes do modo live
+[estrategia]
+# Variantes ligadas no paper. Vazio = padrao: *-D1-CANAL, *-D1-TSMOM, *-H4-CANAL e *-H4-2R de cada par.
+# Liste o catalogo com: adabot variantes
+variantes = []
+
+[custos]                       # ESTIMATIVAS: confira com a sua conta (o modo live le as taxas reais)
 taxa_taker = 0.001             # 0,10% compra a mercado e stop
 taxa_maker = 0.001             # 0,10% venda limitada no alvo
 meio_spread = 0.0005           # 0,05%
@@ -23,4 +31,34 @@ deslizamento_entrada = 0.0005  # 0,05% alem do spread
 deslizamento_stop = 0.0015     # 0,15% abaixo do disparo do stop
 
 [backtest]
-reserva_final = 0.2            # 20% finais do historico ficam intocados para validar a variante escolhida
+reserva_final = 0.2            # 20% finais do historico ficam intocados
+blocos = 4                     # resultado por blocos cronologicos
+refinar_com = "5m"             # candles menores (se baixados) para desfazer ambiguidade stop/alvo
+
+[execucao]
+tipo_stop = "STOP_LOSS_LIMIT"  # ou "STOP_LOSS" (stop a mercado). Ver README, "Stop limitado ou a mercado"
+folga_stop_limite = 0.01       # preco limite 1% abaixo do disparo
+tentativas_protecao = 3
+acao_emergencia = "vender_a_mercado"   # paper/testnet. No live, a escolha e obrigatoria em [live]
+intervalo_loop_s = 15
+prefixo = "ab1"                # marca as ordens deste robo (clientOrderId)
+atraso_max_dados_s = 300
+heartbeat_s = 300
+
+[logs]
+arquivo = "logs/adabot.log"
+max_mb = 10
+copias = 10
+
+# ---------------------------------------------------------------------------
+# MODO REAL. Sem valores padrao: voce precisa escrever cada um.
+# Depois: adabot ativar-live --confirmo   (qualquer mudanca aqui exige ativar de novo)
+# [live]
+# capital_bot = 200              # USDT reservados ao robo (o resto da conta e ignorado)
+# risco_por_operacao = 0.0025    # fracao do patrimonio do robo
+# exposicao_maxima = 0.6         # fracao do patrimonio do robo em posicoes
+# risco_aberto_maximo = 0.01     # perda somada maxima se todos os stops batessem
+# perda_diaria_maxima = 0.02     # bloqueia entradas no dia UTC se perder 2% do capital
+# queda_maxima = 0.10            # bloqueia entradas se cair 10% do pico (destrava so por comando)
+# acao_emergencia = "vender_a_mercado"   # ou "manter_e_alertar"
+# variantes = ["ADA-D1-CANAL"]   # comece com UMA variante aprovada no backtest e no paper
