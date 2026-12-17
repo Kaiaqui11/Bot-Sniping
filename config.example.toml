@@ -39,6 +39,8 @@ taxa_maker = 0.001             # 0,10% venda limitada no alvo
 meio_spread = 0.0005           # 0,05%
 deslizamento_entrada = 0.0005  # 0,05% alem do spread
 deslizamento_stop = 0.0015     # 0,15% abaixo do disparo do stop
+taxa_em_bnb = false            # true: taxa paga em BNB (ative tambem na Binance); nada sai da moeda comprada
+desconto_bnb = 0.25            # desconto Spot por pagar em BNB; aplicado sobre as taxas cheias acima
 
 [backtest]
 reserva_final = 0.2            # 20% finais do historico ficam intocados

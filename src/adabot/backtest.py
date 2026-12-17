@@ -302,7 +302,7 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
         tr.stop_final = p.stop
         tr.resultado = proceeds - plan.spend
         tr.resultado_r = tr.resultado / plan.planned_r if plan.planned_r else ZERO
-        tr.taxas = plan.entry_fee_ada * plan.entry_price + plan.qty_sell * px * fee
+        tr.taxas = plan.entry_fee_quote + plan.qty_sell * px * fee
         if motivo == "alvo":
             ref_exit = p.target
         elif motivo == "stop_gap":
@@ -723,7 +723,7 @@ def benchmarks(candles: Sequence[Candle], start_equity: Decimal, costs: CostMode
         return {}
     first, last = candles[0], candles[-1]
     buy = costs.entry_price(first.open)
-    qty = start_equity / buy * (ONE - costs.taker_fee)
+    qty = start_equity / (buy * (ONE + costs.buy_fee_outside)) * (ONE - costs.buy_fee_in_base)
     final = qty * last.close * (ONE - costs.taker_fee)
     curve = [(c.close_time + 1, qty * c.close) for c in candles]
     mdd, mdd_pct, _, _ = max_drawdown(curve)

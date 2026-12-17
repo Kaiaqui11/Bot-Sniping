@@ -13,3 +13,10 @@
 
 ## Etapa 2 (commit 776a581) e etapa 1
 Ver README.
+
+## 2026-12-17 — Paper do D1-TSMOM com taxa em BNB
+- `[custos] taxa_em_bnb` e `desconto_bnb`: comissão paga em BNB (25% de desconto), sem resíduo na moeda comprada; risco, alvos, backtest, simulador e contabilidade da posição consideram a taxa em BNB convertida para USDT.
+- Corrige: no modo real, a taxa da COMPRA paga em BNB não entrava no custo da posição.
+- `config-paper-tsmom.toml`: só D1-TSMOM nos 6 pares, risco 0,25%, posições não são encerradas pelo disjuntor.
+- Regras congeladas: o robô registra a impressão digital das regras e a data de início do teste limpo (`adabot status`).
+- Scripts para rodar 24h no Windows (`deploy/windows/`).

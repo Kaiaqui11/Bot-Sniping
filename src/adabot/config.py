@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -129,6 +129,15 @@ class Config:
                        "seria aceita")
         return out
 
+    def impressao_regras(self) -> str:
+        """Impressao digital das regras que decidem as operacoes (variantes, custos, risco).
+        O paper registra a primeira; se mudar, o teste limpo recomeca do zero."""
+        blob = json.dumps({"variantes": [repr(s) for s in self.variantes_para_rodar()],
+                           "custos": repr(self.custos), "risco": str(self.risco_por_operacao),
+                           "patrimonio": str(self.patrimonio_inicial), "tipo_stop": self.tipo_stop,
+                           "folga": str(self.folga_stop_limite)}, sort_keys=True)
+        return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
     def live_hash(self) -> str:
         blob = json.dumps({"live": self.live_bruto, "tipo_stop": self.tipo_stop,
                            "folga": str(self.folga_stop_limite), "simbolos": self.simbolos},
@@ -182,7 +191,16 @@ def load(path: str | Path | None) -> Config:
         taker_fee=_dec(c, "taxa_taker", d.taker_fee), maker_fee=_dec(c, "taxa_maker", d.maker_fee),
         half_spread=_dec(c, "meio_spread", d.half_spread),
         entry_slippage=_dec(c, "deslizamento_entrada", d.entry_slippage),
-        stop_slippage=_dec(c, "deslizamento_stop", d.stop_slippage))
+        stop_slippage=_dec(c, "deslizamento_stop", d.stop_slippage),
+        fee_in_bnb=bool(c.get("taxa_em_bnb", False)))
+    if cfg.custos.fee_in_bnb:
+        # Desconto da Binance para quem paga a taxa Spot em BNB (25% hoje). As taxas acima sao as
+        # taxas CHEIAS; o desconto e aplicado aqui para nao ser contado duas vezes.
+        desc = _dec(c, "desconto_bnb", D("0.25"))
+        if not (0 <= desc < 1):
+            raise ValueError("desconto_bnb deve estar entre 0 e 1")
+        cfg.custos = replace(cfg.custos, taker_fee=cfg.custos.taker_fee * (1 - desc),
+                             maker_fee=cfg.custos.maker_fee * (1 - desc))
     b = t.get("backtest", {})
     cfg.reserva_final = _dec(b, "reserva_final", cfg.reserva_final)
     cfg.blocos = int(b.get("blocos", cfg.blocos))

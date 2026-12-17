@@ -364,6 +364,22 @@ As proteções continuam na Binance durante a parada. Ao voltar, o robô reconci
 
 ---
 
+### Paper do momentum diário (D1-TSMOM) no Windows
+
+Regras congeladas e critérios de avaliação em [`docs/paper/PAPER_TSMOM.md`](docs/paper/PAPER_TSMOM.md). Taxas simuladas em BNB (0,075% por lado). Sem chave de API.
+
+```powershell
+cd "C:\Sniping bot - day trading\bot"
+powershell -ExecutionPolicy Bypass -File deploy\windows\instalar_paper.ps1     # venv, testes, verificar-par
+powershell -ExecutionPolicy Bypass -File deploy\windows\registrar_tarefa.ps1   # sobe no logon e reinicia se cair
+powercfg /change standby-timeout-ac 0                                            # o PC nao pode dormir
+.\.venv\Scripts\adabot.exe --config config-paper-tsmom.toml status
+.\.venv\Scripts\adabot.exe --config config-paper-tsmom.toml pausar             # e "retomar"
+.\.venv\Scripts\adabot.exe --config config-paper-tsmom.toml exportar-diario
+```
+
+No Linux (VPS), use o mesmo `config-paper-tsmom.toml` no serviço da seção 10 (troque `config.toml` por ele no `ExecStart`).
+
 ## 10. Hospedagem no VPS, credenciais, alertas e backup
 
 **Servidor sugerido:** VPS Linux com 1 vCPU e 1 GB de RAM (Ubuntu 24.04), de 4 a 6 dólares por mês. O robô usa pouca CPU, e o banco SQLite (um arquivo) tem algumas centenas de MB com o histórico de 1 h. Escolha uma região próxima da Binance (Tóquio ou Singapura) só se quiser latência menor; não é necessário para estes horizontes.
