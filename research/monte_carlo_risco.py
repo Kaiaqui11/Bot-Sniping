@@ -40,6 +40,8 @@ CONFIGS = [  # nome, risco, modelo, limite diario, risco aberto maximo
     ("A-2.00%", 0.02, "consecutivas", 0.02, None), ("SEM-2.00%", 0.02, "nenhum", None, None),
 ]
 SCEN = ["base", "custos+0,1%", "acerto-menor", "payoff-menor", "tudo-pior"]
+# Nos cenarios de deterioracao, so as configuracoes finalistas (custo de computacao)
+FINALISTAS = {"A-0.25%", "C-0.25%", "SEM-0.25%", "16-controle", "A-0.50%", "SEM-0.50%", "SEM-1.00%"}
 
 
 def ms_of(s):
@@ -113,6 +115,9 @@ def simulate(paths, ent, ext, r_all, risk, modelo, lim, heat, horizons, max_pos=
     H = {h: {"eq": np.ones(P), "mdd": np.zeros(P), "streak": np.zeros(P, np.int32),
              "blocks": np.zeros(P, np.int32), "uw": np.zeros(P, np.int64)} for h in horizons}
     rows = np.arange(P)
+    # ultimo evento de cada caminho dentro de cada horizonte (tempos crescem em cada linha)
+    last = {h: np.array([np.searchsorted(tim[p], horizons[h] * DAY, side="right") - 1 for p in range(P)])
+            for h in horizons}
     for k in range(E):
         t = tim[:, k]
         kd = kind[:, k]
@@ -184,7 +189,9 @@ def simulate(paths, ent, ext, r_all, risk, modelo, lim, heat, horizons, max_pos=
             nopen[en] += 1
             taken[en] += 1
         for h, hd in H.items():
-            m = act & (t <= horizons[h] * DAY)
+            m = last[h] == k
+            if not m.any():
+                continue
             hd["eq"][m] = eq[m]
             hd["mdd"][m] = mdd[m]
             hd["streak"][m] = worst_streak[m]
@@ -222,13 +229,14 @@ def main():
     ap.add_argument("--saida", required=True)
     ap.add_argument("--caminhos", type=int, default=10000)
     ap.add_argument("--tag", default="")
+    ap.add_argument("--so-base", action="store_true", help="so o cenario base (robustez em outras carteiras)")
     a = ap.parse_args()
     ent, ext, r0, extra, ndays = source(a.pickle)
     paths = build_paths(ent, ext, ndays, a.caminhos, HORIZ["5a"])
     rng = np.random.default_rng(42)
     flip = rng.random(len(r0)) < 0.15
     rows = []
-    for sc in SCEN:
+    for sc in (SCEN[:1] if a.so_base else SCEN):
         r = r0.copy()
         if sc in ("custos+0,1%", "tudo-pior"):
             r = r - extra
@@ -237,6 +245,8 @@ def main():
         if sc in ("payoff-menor", "tudo-pior"):
             r = np.where(r > 0, r * 0.75, r)
         for name, risk, modelo, lim, heat in CONFIGS:
+            if sc != "base" and name not in FINALISTAS:
+                continue
             H, taken = simulate(paths, ent, ext, r, risk, modelo, lim, heat, HORIZ)
             for row in summarize(H, HORIZ):
                 rows.append({"cenario": sc, "config": name, **row})
