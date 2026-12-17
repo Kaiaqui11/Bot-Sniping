@@ -1,5 +1,17 @@
 # Changelog
 
+## Gestão de risco v2 de 17/12/2026 (branch claude/project-thread-eqk3ja; ponto de restauração 4433dae)
+* Novo: `risk_guard.py`, o disjuntor diário (modelos A: 3 perdas seguidas, B: 3 perdas no dia, C: só financeiro), o MESMO no backtest, paper e live.
+* Novo: perfis de risco `baseline` 0,25%, `conservador` 0,50%, `intermediario` 1%, `agressivo` 1,5%, `limite_experimental` 2%; teto de 2%.
+* Mudado: o limite diário passa a ser medido contra o patrimônio do INÍCIO do dia UTC (antes: capital inicial), com perda realizada, aberta e custos.
+* Novo: orçamento diário (limite − perda do dia − risco reservado das abertas, com folga de gap de 10%) reduz ou recusa entradas.
+* Novo: ao bloquear, encerra posições abertas (configurável) e registra operações-sombra; virada do dia só depois de reconciliar.
+* Novo: estado do disjuntor persistido de forma atômica (estado + marca da posição contada na mesma transação); coluna `contado_risco` com migração automática.
+* Novo: painel de risco no `adabot status`; avisos de limites incompatíveis (não corrigidos em silêncio).
+* Live: `modelo_bloqueio` e `fechar_posicoes_no_bloqueio` passam a ser obrigatórios; `risco_aberto_maximo` menor que o risco por operação é recusado.
+* Pesquisa: `research/risco_v2_comparacao.py`, `sequencias_perdas.py`, `risco_v2_pesquisa.py`, `auditoria_stops.py`, `monte_carlo_risco.py`. Relatório em `docs/risco/RELATORIO_RISCO_V2.md`.
+* Testes: 55 → 79, todos passando.
+
 ## Auditoria de 17/12/2026 (branch claude/project-thread-eqk3ja)
 * Corrigido: resíduo (poeira) contado como lucro no backtest (achado também pela etapa 2; versão dela mantida, teste adicional).
 * Corrigido: critério de aprovação passa a exigir expectativa > 0 e intervalo de 90% (bootstrap em blocos) acima de zero; antes aprovava variantes com expectativa negativa.

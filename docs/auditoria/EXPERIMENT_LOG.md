@@ -18,5 +18,10 @@ Período de desenvolvimento 2021-01-01 a 2025-09-24 salvo indicação. "Ex-ante"
 | 12 | 17/12 | auditoria | BTC/ETH preveem ADA (1 h, 4 h, 1 d) | 3 | Sem valor econômico | Não |
 | 13 | 17/12 ~12:45 | etapa 2 | **Reserva final**, ETH-H4-2.5R | 1 | −0,50R, 14 operações. **Reserva gasta** | Sim: reprovada |
 | 14 | 17/12 15:35 | auditoria | **Erro meu:** ao testar o comando `--avaliar-reserva` usei os dados reais em vez de dados sintéticos, com ADA-D1-TSMOM | 1 | 20 operações, −0,33R, −16,48 USDT (período de baixa) | Registrado como **contaminação**; não usado para escolher nada |
+| 15 | 17/12 ~16:15 | risco v2 | 27 configurações de risco/bloqueio × 3 carteiras (D1 6 pares, D1+H4 6 pares, D1 11 moedas) | 81 | 0,25% com modelo A ou C: melhor queda; ≥ 1% piora com o limite diário de 2% | Sim: 0,25% + modelo A como padrão do paper |
+| 16 | 17/12 ~16:30 | risco v2 | Pausas (10) e dimensionamento (9) contra a base A-0,25%, 2 carteiras, Holm | 38 | Nada significativo após Holm | Não |
+| 17 | 17/12 ~16:35 | risco v2 | Stops: estrutural, 0,5–3 ATR, 1–3 desvios, com e sem bloqueio, 2 carteiras | 40 | Stops curtos melhores no histórico (suspeito: 9 regras testadas) | Não (hipótese) |
+| 18 | 17/12 ~16:45 | risco v2 | Monte Carlo 10.000 caminhos × 13 configs × 5 cenários (D1) + 13 configs (outras 2 carteiras) | 61 simulações | 2% sem disjuntor: P(queda ≥ 50%) 37–88% em 5 anos | Não |
+| 19 | 17/12 | risco v2 | Sequências de perdas (Markov, runs, Ljung-Box, permutação), 3 carteiras | 3 | Agrupamento entre ativos; sem dependência dentro da variante | Não |
 
-Total aproximado de configurações avaliadas no período de desenvolvimento: > 300. Qualquer variante "vencedora" deste conjunto deve ser tratada como sorte até prova contrária no paper.
+Total aproximado de configurações avaliadas no período de desenvolvimento: > 450. Qualquer variante "vencedora" deste conjunto deve ser tratada como sorte até prova contrária no paper.

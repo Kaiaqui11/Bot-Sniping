@@ -18,11 +18,15 @@ Ponto de restauração do código anterior: commit `4433dae` (branch `claude/pro
    dados, o bloqueio recusou **0** entradas na carteira D1 e **2** na carteira com H4. O efeito real do
    disjuntor vem de duas coisas: (a) o **orçamento diário de 2%**, que limita quantas posições ficam abertas,
    e (b) o **encerramento forçado** das posições quando o bloqueio dispara.
-3. **0,25% continua sendo a melhor configuração** (preservada como padrão). Com 0,25% o modelo A teve o
-   melhor Sharpe nas carteiras D1 (1,22 contra 0,98 sem bloqueio) e menor queda (9,0% contra 10,6%). A diferença
-   entre A, B e C a 0,25% é pequena e está dentro do ruído estatístico.
+3. **0,25% continua sendo a melhor configuração** para o limite de queda que o projeto usa hoje (15%), e foi
+   preservada como padrão. É o único perfil que ficou abaixo de 15% de queda nas três carteiras. Com 0,25% o modelo A
+   teve Sharpe maior que sem bloqueio nas três carteiras (D1 6 pares: 1,22 contra 0,98) e queda menor (9,0% contra
+   10,6%). A diferença entre A, B e C a 0,25% é pequena e está dentro do ruído estatístico. Importante: SEM
+   disjuntor, riscos de 1% a 1,5% tiveram Sharpe e Calmar históricos parecidos ou maiores (o histórico de 2021 foi
+   muito favorável), mas com quedas de 29% a 55% e, no Monte Carlo, chance de queda acima de 30% em 5 anos de
+   33% a 84%. Risco maior não melhorou a relação retorno/risco: só aumentou os dois.
 4. **2% por operação é excessivo para estas estratégias.** Sem disjuntor, a 2% a chance de uma queda de 50% ou
-   mais em 5 anos ficou entre 37% e 87% no Monte Carlo (conforme a carteira). Com o limite diário de 2%, o
+   mais em 5 anos ficou entre 37% e 88% no Monte Carlo (conforme a carteira). Com o limite diário de 2%, o
    risco de 2% só deixa abrir uma posição por vez, a carteira perde a diversificação e o resultado piorou
    em todas as carteiras (prejuízo em 2 de 3).
 5. **Perdas em sequência não são independentes no nível da carteira**, mas a causa é o mercado (vários
@@ -106,13 +110,65 @@ saída normal (positivo = encerrar ajudou).
 
 | config | ops | acerto % | fator lucro | expect. R | lucro | ret. composto %/ano | queda máx % | Sharpe | Sortino | Calmar | maior seq. perdas | bloqueios | recusadas | forçadas | efeito forçadas | recup. (dias) | blocos + | sem top 5 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-TABELA_D1
+| A-0,25% | 399 | 30,3 | 2,322 | 0,46 | 517,85 | 9,22 | 8,99 | 1,222 | 1,981 | 1,026 | 24 | 17 | 0 | 28 | 19,96 | 902,0 | 4 | 90,81 |
+| B-0,25% | 399 | 30,3 | 2,322 | 0,46 | 517,85 | 9,22 | 8,99 | 1,222 | 1,981 | 1,026 | 24 | 20 | 0 | 28 | 19,96 | 902,0 | 4 | 90,81 |
+| C-0,25% | 398 | 29,9 | 2,326 | 0,465 | 524,42 | 9,32 | 9,11 | 1,228 | 1,991 | 1,023 | 24 | 3 | 0 | 9 | 36,85 | 903,0 | 4 | 98,61 |
+| A-0,50% | 328 | 32,9 | 1,717 | 0,242 | 415,55 | 7,62 | 12,64 | 0,924 | 1,467 | 0,603 | 23 | 19 | 0 | 27 | -158,52 | 792,0 | 3 | 13,9 |
+| B-0,50% | 328 | 32,9 | 1,717 | 0,242 | 415,55 | 7,62 | 12,64 | 0,924 | 1,467 | 0,603 | 23 | 20 | 0 | 27 | -158,52 | 792,0 | 3 | 13,9 |
+| C-0,50% | 331 | 32,0 | 1,654 | 0,229 | 391,28 | 7,23 | 13,57 | 0,882 | 1,399 | 0,533 | 23 | 6 | 0 | 14 | -155,14 | 794,0 | 3 | -8,45 |
+| A-1,00% | 245 | 33,5 | 1,276 | 0,083 | 177,71 | 3,52 | 15,81 | 0,451 | 0,684 | 0,222 | 21 | 6 | 0 | 9 | -23,49 | 898,0 | 3 | -240,15 |
+| B-1,00% | 245 | 33,5 | 1,276 | 0,083 | 177,71 | 3,52 | 15,81 | 0,451 | 0,684 | 0,222 | 21 | 6 | 0 | 9 | -23,49 | 898,0 | 3 | -240,15 |
+| C-1,00% | 245 | 33,5 | 1,276 | 0,083 | 177,71 | 3,52 | 15,81 | 0,451 | 0,684 | 0,222 | 21 | 6 | 0 | 9 | -23,49 | 898,0 | 3 | -240,15 |
+| A-1,50% | 193 | 35,2 | 1,275 | 0,156 | 199,16 | 3,91 | 20,72 | 0,467 | 0,693 | 0,189 | 13 | 8 | 0 | 9 | 20,72 | 910,0 | 2 | -246,19 |
+| B-1,50% | 193 | 35,2 | 1,275 | 0,156 | 199,16 | 3,91 | 20,72 | 0,467 | 0,693 | 0,189 | 13 | 8 | 0 | 9 | 20,72 | 910,0 | 2 | -246,19 |
+| C-1,50% | 193 | 35,2 | 1,275 | 0,156 | 199,16 | 3,91 | 20,72 | 0,467 | 0,693 | 0,189 | 13 | 7 | 0 | 9 | 20,72 | 910,0 | 2 | -246,19 |
+| A-2,00% | 157 | 35,7 | 1,62 | 0,178 | 535,79 | 9,49 | 15,7 | 0,788 | 1,262 | 0,605 | 15 | 7 | 0 | 7 | -24,81 | 817,0 | 4 | -321,33 |
+| B-2,00% | 157 | 35,7 | 1,62 | 0,178 | 535,79 | 9,49 | 15,7 | 0,788 | 1,262 | 0,605 | 15 | 7 | 0 | 7 | -24,81 | 817,0 | 4 | -321,33 |
+| C-2,00% | 157 | 35,7 | 1,62 | 0,178 | 535,79 | 9,49 | 15,7 | 0,788 | 1,262 | 0,605 | 15 | 7 | 0 | 7 | -24,81 | 817,0 | 4 | -321,33 |
+| 16-controle | 315 | 27,9 | 1,506 | 0,167 | 137,31 | 2,76 | 7,55 | 0,664 | 1,027 | 0,365 | 22 | 5 | 0 | 9 | -69,29 | 795,0 | 3 | -35,75 |
+| 16-controle+DD15 | 315 | 27,9 | 1,506 | 0,167 | 137,31 | 2,76 | 7,55 | 0,664 | 1,027 | 0,365 | 22 | 5 | 0 | 9 | -69,29 | 795,0 | 3 | -35,75 |
+| SEM-0,25% | 441 | 29,5 | 2,004 | 0,377 | 452,86 | 8,21 | 10,63 | 0,982 | 1,489 | 0,773 | 24 | 0 | 0 | 0 | 0 | 791,0 | 3 | 61,39 |
+| A-sem-fechar-0,25% | 387 | 30,2 | 2,324 | 0,459 | 502,72 | 8,99 | 10,06 | 1,147 | 1,815 | 0,893 | 24 | 18 | 0 | 0 | 0 | 903,0 | 4 | 103,54 |
+| SEM-0,50% | 441 | 34,2 | 2,187 | 0,45 | 1302,7 | 19,28 | 17,69 | 1,188 | 1,828 | 1,089 | 24 | 0 | 0 | 0 | 0 | 786,0 | 4 | 278,58 |
+| A-sem-fechar-0,50% | 299 | 32,8 | 2,026 | 0,346 | 582,6 | 10,19 | 9,98 | 1,056 | 1,71 | 1,021 | 22 | 17 | 0 | 0 | 0 | 795,0 | 4 | 0,06 |
+| SEM-1,00% | 441 | 36,1 | 2,026 | 0,471 | 3590,74 | 38,0 | 28,82 | 1,27 | 1,964 | 1,318 | 24 | 0 | 0 | 0 | 0 | 786,0 | 4 | 501,22 |
+| A-sem-fechar-1,00% | 223 | 35,0 | 1,521 | 0,2 | 316,6 | 5,99 | 14,4 | 0,654 | 1,009 | 0,416 | 21 | 10 | 0 | 0 | 0 | 1019,0 | 3 | -152,02 |
+| SEM-1,50% | 435 | 35,9 | 1,865 | 0,473 | 6550,61 | 53,31 | 37,1 | 1,307 | 2,029 | 1,437 | 24 | 0 | 0 | 0 | 0 | 787,0 | 4 | 147,49 |
+| A-sem-fechar-1,50% | 170 | 38,2 | 1,508 | 0,225 | 305,43 | 5,79 | 19,98 | 0,612 | 0,937 | 0,29 | 17 | 9 | 0 | 0 | 0 | 937,0 | 2 | -182,01 |
+| SEM-2,00% | 421 | 35,9 | 1,564 | 0,474 | 6382,22 | 52,58 | 42,57 | 1,196 | 1,82 | 1,235 | 24 | 0 | 0 | 0 | 0 | 790,0 | 4 | -1627,55 |
+| A-sem-fechar-2,00% | 141 | 36,2 | 1,785 | 0,25 | 604,5 | 10,51 | 21,53 | 0,818 | 1,297 | 0,488 | 15 | 9 | 0 | 0 | 0 | 1014,0 | 3 | -275,45 |
 
 Robustez (detalhe completo em `docs/risco/resultados/`):
 
 | config | D1+H4 6 pares: lucro / queda / Sharpe | D1 11 moedas: lucro / queda / Sharpe |
 |---|---|---|
-TABELA_ROB
+| A-0.25% | 225,41 / 12,88% / 0,677 | 319,03 / 9,47% / 0,805 |
+| B-0.25% | 225,41 / 12,88% / 0,677 | 352,48 / 9,28% / 0,86 |
+| C-0.25% | 184,81 / 15,68% / 0,57 | 333,34 / 9,04% / 0,827 |
+| A-0.50% | 136,25 / 21,48% / 0,357 | 89,12 / 15,8% / 0,265 |
+| B-0.50% | 136,25 / 21,48% / 0,357 | 89,12 / 15,8% / 0,265 |
+| C-0.50% | 126,39 / 20,59% / 0,335 | 89,81 / 14,34% / 0,263 |
+| A-1.00% | 105,29 / 21,58% / 0,266 | -20,33 / 18,98% / -0,006 |
+| B-1.00% | 105,29 / 21,58% / 0,266 | -20,33 / 18,98% / -0,006 |
+| C-1.00% | 88,6 / 23,39% / 0,232 | -14,93 / 19,11% / 0,009 |
+| A-1.50% | 31,82 / 23,74% / 0,116 | -115,73 / 28,01% / -0,215 |
+| B-1.50% | 31,82 / 23,74% / 0,116 | -115,73 / 28,01% / -0,215 |
+| C-1.50% | 31,82 / 23,74% / 0,116 | -100,47 / 27,94% / -0,187 |
+| A-2.00% | -158,43 / 37,02% / -0,284 | -100,91 / 28,0% / -0,161 |
+| B-2.00% | -158,43 / 37,02% / -0,284 | -100,91 / 28,0% / -0,161 |
+| C-2.00% | -158,43 / 37,02% / -0,284 | -100,91 / 28,0% / -0,161 |
+| 16-controle | -23,43 / 13,59% / -0,107 | -2,35 / 9,89% / 0,008 |
+| 16-controle+DD15 | -23,43 / 13,59% / -0,107 | -2,35 / 9,89% / 0,008 |
+| SEM-0.25% | 255,51 / 19,55% / 0,634 | 307,98 / 16,63% / 0,635 |
+| A-sem-fechar-0.25% | 185,08 / 14,87% / 0,57 | 342,08 / 15,82% / 0,734 |
+| SEM-0.50% | 815,0 / 27,95% / 0,85 | 823,95 / 25,76% / 0,794 |
+| A-sem-fechar-0.50% | 254,24 / 19,33% / 0,549 | 254,29 / 18,67% / 0,474 |
+| SEM-1.00% | 1944,15 / 45,44% / 0,908 | 1986,61 / 38,69% / 0,879 |
+| A-sem-fechar-1.00% | 60,61 / 27,92% / 0,175 | 151,96 / 18,77% / 0,309 |
+| SEM-1.50% | 2721,91 / 54,79% / 0,902 | 2751,3 / 47,38% / 0,865 |
+| A-sem-fechar-1.50% | 214,4 / 19,2% / 0,443 | -143,28 / 31,25% / -0,26 |
+| SEM-2.00% | 2185,58 / 52,71% / 0,765 | 2304,36 / 54,02% / 0,757 |
+| A-sem-fechar-2.00% | 150,9 / 23,84% / 0,311 | -80,73 / 26,48% / -0,101 |
 
 ## 6. Operações-sombra: quanto o bloqueio evitou e quanto custou
 
@@ -197,7 +253,30 @@ Horizonte de 5 anos:
 
 | config | carteira | P(lucro) | retorno mediano | cresc. anual mediano | P(queda > 10%) | P(queda > 20%) | P(queda > 30%) | P(queda ≥ 50%) "ruína" | maior seq. perdas (mediana / p95) | p5 / p95 do retorno |
 |---|---|---|---|---|---|---|---|---|---|---|
-TABELA_MC
+| A-0.25% | D1 6 pares | 95,0% | 34,8% | 6,1% | 18,8% | 0,3% | 0,0% | 0,0% | 21,0 / 34,0 | -0,0% / 93,6% |
+| 16-controle | D1 6 pares | 92,2% | 23,8% | 4,4% | 12,2% | 0,0% | 0,0% | 0,0% | 19,0 / 31,0 | -2,7% / 66,5% |
+| A-0.50% | D1 6 pares | 91,5% | 49,1% | 8,3% | 69,4% | 10,0% | 0,7% | 0,0% | 19,0 / 31,0 | -6,3% / 161,2% |
+| SEM-0.50% | D1 6 pares | 94,6% | 74,1% | 11,7% | 80,7% | 15,7% | 1,4% | 0,0% | 21,0 / 34,0 | -1,5% / 243,6% |
+| A-1.00% | D1 6 pares | 75,9% | 21,6% | 4,0% | 92,0% | 33,4% | 6,5% | 0,0% | 15,0 / 24,0 | -20,8% / 97,3% |
+| SEM-1.00% | D1 6 pares | 93,4% | 162,7% | 21,3% | 99,8% | 77,0% | 32,6% | 1,8% | 21,0 / 34,0 | -8,3% / 788,4% |
+| A-2.00% | D1 6 pares | 44,4% | -3,9% | -0,8% | 98,2% | 65,3% | 26,7% | 0,6% | 12,0 / 20,0 | -36,2% / 62,0% |
+| SEM-2.00% | D1 6 pares | 90,6% | 350,0% | 35,1% | 100,0% | 99,7% | 91,7% | 36,9% | 21,0 / 34,0 | -30,2% / 3588,0% |
+| A-0.25% | D1+H4 6 pares | 82,0% | 21,8% | 4,0% | 69,4% | 10,5% | 0,7% | 0,0% | 23,0 / 36,0 | -13,1% / 81,0% |
+| 16-controle | D1+H4 6 pares | 81,0% | 16,3% | 3,1% | 49,6% | 3,9% | 0,1% | 0,0% | 20,0 / 31,0 | -10,9% / 60,7% |
+| A-0.50% | D1+H4 6 pares | 79,2% | 31,2% | 5,6% | 95,7% | 45,0% | 11,8% | 0,1% | 20,0 / 31,0 | -21,6% / 144,1% |
+| SEM-0.50% | D1+H4 6 pares | 80,1% | 41,8% | 7,2% | 99,1% | 65,3% | 24,3% | 0,9% | 23,0 / 36,0 | -26,0% / 201,0% |
+| A-1.00% | D1+H4 6 pares | 77,4% | 37,8% | 6,6% | 98,6% | 62,2% | 22,7% | 0,8% | 15,0 / 24,0 | -28,1% / 215,7% |
+| SEM-1.00% | D1+H4 6 pares | 75,8% | 73,1% | 11,6% | 100,0% | 98,8% | 83,7% | 28,2% | 23,0 / 36,0 | -49,2% / 589,3% |
+| A-2.00% | D1+H4 6 pares | 72,2% | 37,4% | 6,6% | 99,6% | 76,7% | 37,0% | 2,7% | 12,0 / 19,0 | -36,4% / 289,3% |
+| SEM-2.00% | D1+H4 6 pares | 66,5% | 86,5% | 13,3% | 100,0% | 100,0% | 99,9% | 87,5% | 23,0 / 36,0 | -80,2% / 2060,8% |
+| A-0.25% | D1 11 moedas | 85,1% | 22,5% | 4,1% | 41,8% | 2,3% | 0,0% | 0,0% | 22,0 / 35,0 | -9,0% / 82,7% |
+| 16-controle | D1 11 moedas | 83,0% | 14,3% | 2,7% | 24,2% | 0,4% | 0,0% | 0,0% | 19,0 / 30,0 | -7,9% / 49,6% |
+| A-0.50% | D1 11 moedas | 81,7% | 28,0% | 5,1% | 83,8% | 20,6% | 2,4% | 0,0% | 19,0 / 30,0 | -15,9% / 114,2% |
+| SEM-0.50% | D1 11 moedas | 83,9% | 44,0% | 7,6% | 94,2% | 37,5% | 7,9% | 0,0% | 22,0 / 35,0 | -18,2% / 202,0% |
+| A-1.00% | D1 11 moedas | 65,3% | 14,4% | 2,7% | 96,7% | 51,4% | 15,1% | 0,1% | 15,0 / 25,0 | -30,1% / 122,2% |
+| SEM-1.00% | D1 11 moedas | 80,8% | 81,7% | 12,7% | 100,0% | 92,5% | 59,4% | 9,9% | 22,0 / 35,0 | -36,2% / 572,9% |
+| A-2.00% | D1 11 moedas | 27,8% | -15,1% | -3,2% | 99,0% | 75,8% | 38,3% | 1,1% | 12,0 / 20,0 | -41,1% / 46,3% |
+| SEM-2.00% | D1 11 moedas | 74,4% | 125,7% | 17,7% | 100,0% | 100,0% | 98,3% | 64,6% | 22,0 / 35,0 | -65,6% / 1896,9% |
 
 Cenários de deterioração (D1 6 pares, A-0,25%, 5 anos): custos +0,1% por lado → P(lucro) 94% (mediana +32,5%);
 acerto menor (15% dos ganhos viram −1R) → 75% (+9,9%); payoff 25% menor → 84% (+15,6%); tudo junto → **38%**
@@ -205,9 +284,11 @@ acerto menor (15% dos ganhos viram −1R) → 75% (+9,9%); payoff 25% menor → 
 
 ## 11. Respostas às 12 perguntas
 
-1. **Melhor percentual de risco?** 0,25%. É o único perfil com queda máxima abaixo de 11% nas três carteiras,
-   melhor Sharpe nas carteiras D1 e P(queda > 20%) próxima de zero em 5 anos. 0,50% dobra o retorno esperado,
-   mas a queda histórica sobe para 18% a 28% (sem disjuntor) e P(queda > 20%) para 16% a 65%.
+1. **Melhor percentual de risco?** Depende da queda que você aceita; com o limite atual de 15%, é 0,25%. É o único
+   perfil com queda máxima abaixo de 15% nas três carteiras e P(queda > 20%) entre 0,3% e 10,5% em 5 anos.
+   0,50% dobra o retorno esperado, mas a queda histórica sobe para 18% a 28% (sem disjuntor) e P(queda > 20%)
+   para 16% a 65%. Sem disjuntor, 1% a 1,5% tiveram Sharpe histórico igual ou maior (1,27 a 1,31 contra 1,22 na
+   carteira D1), mas com quedas de 29% a 55%: a relação retorno/risco não melhora com mais risco.
 2. **3 perdas seguidas melhorou o resultado líquido?** A 0,25%, sim nas carteiras D1 (+65 e +11 USDT contra sem
    bloqueio) e não na D1+H4 (−30 USDT). Mas a melhora vem do orçamento diário e do encerramento forçado, não da
    contagem de perdas: o modelo C (só financeiro) chegou a resultado parecido (+524 contra +518 na D1).
