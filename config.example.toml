@@ -17,9 +17,19 @@ risco_por_operacao = 0.0025    # 0,25% do patrimonio = 2,50 USDT com 1.000
 exposicao_maxima = 1.0         # soma das posicoes <= 100% do patrimonio (Spot, sem alavancagem)
 risco_aberto_maximo = 0.01     # perda somada se TODAS as posicoes abertas batessem no stop: <= 1%
 max_posicoes = 6
+# Perfil de risco por operacao (substitui risco_por_operacao; use UM dos dois):
+#   baseline 0,25% | conservador 0,50% | intermediario 1,00% | agressivo 1,50% | limite_experimental 2,00%
+# perfil_risco = "baseline"
+# Disjuntor diario (ver docs/risco/RELATORIO_RISCO_V2.md, com os resultados de cada opcao):
+modelo_bloqueio = "consecutivas"   # consecutivas | total | financeiro | nenhum
+max_perdas = 3                     # perdas (resultado liquido < 0) que disparam o bloqueio do dia UTC
+perda_diaria_maxima = 0.02         # fracao do patrimonio no inicio do dia UTC (realizado + aberto + custos)
+folga_gap_orcamento = 0.10         # o stop pode sair 10% pior que o previsto: reserva essa folga
+fechar_posicoes_no_bloqueio = true # ao bloquear, encerra posicoes abertas (protecoes ficam ate a venda)
+reducao_progressiva = false        # 100% -> 75% -> 50% -> bloqueio. So pesquisa; deixe false
 
 [estrategia]
-# Variantes ligadas no paper. Vazio = padrao: *-D1-CANAL, *-D1-TSMOM, *-H4-CANAL e *-H4-2R de cada par.
+# Variantes ligadas no paper. Vazio = padrao: *-D1-CANAL e *-D1-TSMOM de cada par (auditoria 17/12/2026: H4 sem vantagem depois dos custos).
 # Liste o catalogo com: adabot variantes
 variantes = []
 
@@ -58,7 +68,12 @@ copias = 10
 # risco_por_operacao = 0.0025    # fracao do patrimonio do robo
 # exposicao_maxima = 0.6         # fracao do patrimonio do robo em posicoes
 # risco_aberto_maximo = 0.01     # perda somada maxima se todos os stops batessem
-# perda_diaria_maxima = 0.02     # bloqueia entradas no dia UTC se perder 2% do capital
+# perda_diaria_maxima = 0.02     # bloqueia entradas no dia UTC se perder 2% do patrimonio do INICIO do dia
+# modelo_bloqueio = "consecutivas"   # "consecutivas" (3 perdas seguidas), "total" (3 perdas no dia),
+#                                     # "financeiro" (so o limite diario). Ver docs/risco/RELATORIO_RISCO_V2.md
+# max_perdas = 3
+# fechar_posicoes_no_bloqueio = true  # true: ao bloquear, encerra as posicoes abertas (pedido de 17/12/2026);
+#                                     # false: so bloqueia novas entradas e mantem as protecoes
 # queda_maxima = 0.10            # bloqueia entradas se cair 10% do pico (destrava so por comando)
 # acao_emergencia = "vender_a_mercado"   # ou "manter_e_alertar"
 # variantes = ["ADA-D1-CANAL"]   # comece com UMA variante aprovada no backtest e no paper

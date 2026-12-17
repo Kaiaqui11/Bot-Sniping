@@ -164,6 +164,17 @@ Na mesma operação, a variante `H4-2R` venderia em 0,4289 (+5,00 USDT, 2R), e a
 
 `adabot exemplo-risco --entrada 0.4000 --stop 0.3880` mostra essa conta passo a passo com as regras salvas (use `--sem-alvo` para as variantes de canal).
 
+### Disjuntor diário e perfis de risco (versão 2, 17/12/2026)
+
+* **Perfis** (`[risco] perfil_risco`): `baseline` 0,25% (padrão), `conservador` 0,50%, `intermediario` 1%, `agressivo` 1,5%, `limite_experimental` 2%. Nada passa de 2%.
+* **Disjuntor** (`modelo_bloqueio`): `consecutivas` = 3 perdas seguidas (padrão); `total` = 3 perdas no mesmo dia UTC; `financeiro` = só o limite diário. Perda = resultado líquido menor que zero; lucro zera a sequência; zero exato mantém. Vale para todos os pares e estratégias juntos.
+* **Limite diário** (`perda_diaria_maxima`, padrão 2%): perda desde o início do dia UTC, contando o que já fechou, o que está aberto e os custos. Bloqueia no primeiro limite atingido.
+* **Orçamento diário**: antes de cada entrada, o robô calcula quanto ainda pode perder hoje (limite − perda do dia − risco das posições abertas, com 10% de folga para stops que saem piores). Se a nova operação não cabe, ela é reduzida; se só caberia menos de 25% do normal, é recusada.
+* **No bloqueio**: nenhuma entrada até 00:00 UTC (nenhum sinal libera, um lucro depois não libera). Com `fechar_posicoes_no_bloqueio = true`, as posições abertas são vendidas a mercado (a proteção só é cancelada no instante da venda). Os sinais recusados viram **operações-sombra** (simuladas, não mexem no patrimônio).
+* **Novo dia**: o robô só libera entradas depois de reconciliar com a Binance e conferir dados, conexão e relógio.
+* `adabot status` mostra o painel: estado (ACTIVE, WARNING, REDUCED_RISK, DAILY_LOSS_LIMIT, CONSECUTIVE_LOSS_LIMIT, LOSS_COUNT_LIMIT, RISK_BUDGET_EXHAUSTED, RECOVERY_PENDING, EMERGENCY_STOP), perdas seguidas, perdas do dia, orçamento restante, tempo até liberar e resultado das operações-sombra.
+* **Resultados e limitações**: `docs/risco/RELATORIO_RISCO_V2.md`. Resumo: nas estratégias diárias o bloqueio quase nunca recusa entradas (elas acontecem às 00:00 UTC); 0,25% é o único perfil compatível com a queda máxima de 15%; 2% foi excessivo.
+
 ---
 
 ## 6. Execução autônoma e recuperação de falhas
@@ -247,12 +258,18 @@ Ainda não há base para ligar o live. O próximo passo recomendado é escolher 
 
 ---
 
+### Auditoria independente (17/12/2026)
+
+Resumo em [`docs/auditoria/PROJECT_AUDIT.md`](docs/auditoria/PROJECT_AUDIT.md). Principais conclusões: nas 11 maiores moedas de jan/2021 (sem o viés de escolher as que já subiram), a carteira padrão com 4 h **perde** dinheiro; só o diário fica positivo e ainda sem significância; o momentum diário (D1-TSMOM) é a única regra cuja entrada supera entradas aleatórias. O paper passou a usar só D1. ETH-H4-2.5R foi reprovada na reserva final, que está gasta.
+
+---
+
 ## 8. Como não se enganar (protocolo)
 
 1. **Parâmetros fixados antes dos resultados.** Os números do catálogo (seção 3) foram escritos antes de rodar o backtest real e não devem ser ajustados para "melhorar" o resultado.
-2. **Reserva final intocada.** Os 20% finais do histórico não entram na comparação. Eles rodam **uma vez**, só para a variante escolhida (`adabot backtest --reserva-final 0 --variantes <escolhida>`).
+2. **Reserva final intocada.** Os 20% finais do histórico não entram na comparação. Eles rodam **uma vez**, só para a variante escolhida: `adabot backtest --avaliar-reserva --variantes <escolhida>` (o comando recusa uma segunda avaliação). **Já usada em 17/12/2026 (ETH-H4-2.5R).**
 3. **Correção por testar muitas variantes.** Com 9 variantes × 6 pares = 54 testes, alguma vai parecer boa por sorte. O relatório traz o **Sharpe deflacionado** (Bailey e López de Prado, 2014): a probabilidade de o resultado ser real descontando o número de testes. Acima de 0,95 é convincente; perto de 0,5 é cara ou coroa.
-4. **Critério mínimo para ir à reserva final:** ≥ 30 operações, lucro com **deslizamento dobrado** e lucro **sem as 5 melhores operações**.
+4. **Critério mínimo para ir à reserva final:** ≥ 30 operações, expectativa positiva com intervalo de 90% acima de zero, lucro com **deslizamento dobrado** e lucro **sem as 5 melhores operações**. Toda execução fica em `reports/EXPERIMENT_LOG.csv`.
 5. **Blocos cronológicos:** uma variante boa deve ganhar na maioria dos 4 blocos, não só num período de euforia.
 6. **Comparar sempre** com comprar e manter cada par e com ficar parado em USDT.
 7. **Paper antes do real:** algumas semanas de paper no VPS, comparando custos reais com os estimados.

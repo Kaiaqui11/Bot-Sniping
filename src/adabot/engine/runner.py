@@ -25,6 +25,7 @@ from ..exchange.base import Unknown
 from ..exchange.sim import SimExchange
 from ..market_rules import parse_symbol_rules, readiness_report
 from ..risk import plan_trade
+from ..risk_guard import BLOQUEIOS_DO_DIA, RiskGuard
 from ..storage import load_candles
 from ..strategies.signals import entry_signal, signal_exit, trailing_stop
 from .executor import ExecConfig, Executor
@@ -33,6 +34,7 @@ from .store import Store
 log = logging.getLogger(__name__)
 
 PAPER_LIMITES = {"perda_diaria_maxima": D("0.02"), "queda_maxima": D("0.15")}
+EMERGENCIA = ("estado_incerto", "queda_maxima", "conta")
 
 
 def utc_day(ms: int) -> str:
@@ -56,8 +58,10 @@ class Runner:
         self.risk_pct = lim.risco_por_operacao if lim else cfg.risco_por_operacao
         self.max_exposure = lim.exposicao_maxima if lim else cfg.exposicao_maxima
         self.max_open_risk = lim.risco_aberto_maximo if lim else cfg.risco_aberto_maximo
-        self.daily_loss = lim.perda_diaria_maxima if lim else PAPER_LIMITES["perda_diaria_maxima"]
         self.max_dd = lim.queda_maxima if lim else PAPER_LIMITES["queda_maxima"]
+        self.guard_cfg = cfg.guard_config()
+        self.guard = RiskGuard.loads(self.guard_cfg, self.store.get("guarda_risco"))
+        self._guard_try_ms = 0
         self.executor: Executor | None = None
 
     # ------------------------------------------------------------ partida
@@ -79,6 +83,9 @@ class Runner:
             self.check_account()
         self.store.event("info", "inicio", f"robo iniciado em modo {self.cfg.modo}; variantes: "
                          + ", ".join(s.nome for s in self.specs))
+        for aviso in self.cfg.avisos_de_risco():
+            self.store.event("warn", "limites_incompativeis", aviso)
+            self.alert("warn", f"limites incompativeis: {aviso}")
         self.executor.reconcile()
         self._persist_sim()
 
@@ -171,29 +178,208 @@ class Runner:
                 tot += max(ZERO, D(p.spend) - rec)
         return tot
 
+    def reserved_risk(self) -> Decimal:
+        """Perda ADICIONAL possivel a partir de agora: posicoes abertas saindo no stop (a partir do
+        preco atual, ja que a perda ate aqui esta no patrimonio) + entradas ainda em andamento."""
+        tot = ZERO
+        c = self.cfg.custos
+        for p in self.store.open_positions(self.cfg.modo):
+            if p.status == "opening":
+                tot += D(p.planned_r or 0)
+                continue
+            if p.stop is None:
+                continue
+            q = D(p.qty_net)
+            bid = self.mark(p.simbolo) or D(p.avg_price)
+            now_val = q * bid * (ONE - c.taker_fee)
+            stop_val = D(p.qty_protected or q) * c.stop_fill_price(D(p.stop)) * (ONE - c.taker_fee)
+            tot += max(ZERO, now_val - stop_val)
+        return tot
+
     def update_limits(self) -> Decimal:
-        now = self.clock()
+        """Queda maxima a partir do pico (bloqueio permanente ate comando). O limite DIARIO agora
+        fica no disjuntor (risk_guard.py), medido contra o patrimonio do inicio do dia UTC."""
         eq = self.equity()
-        day_key = f"patrimonio_inicio_dia:{utc_day(now)}"
-        start_day = D(self.store.get(day_key) or eq)
-        if self.store.get(day_key) is None:
-            self.store.set(day_key, eq)
         peak = max(D(self.store.get("pico_patrimonio") or eq), eq)
         self.store.set("pico_patrimonio", peak)
-        if start_day - eq >= self.daily_loss * self.capital:
-            if "perda_diaria" not in self.store.blocks():
-                self.alert("error", f"limite de perda diaria atingido ({start_day - eq:.2f}); entradas "
-                           "bloqueadas ate o proximo dia UTC")
-            self.store.block("perda_diaria", f"{utc_day(now)}: perda {start_day - eq:.2f}")
-        elif (b := self.store.blocks().get("perda_diaria")) and not b.startswith(utc_day(now)):
-            self.store.unblock("perda_diaria")
         if peak - eq >= self.max_dd * peak:
             if "queda_maxima" not in self.store.blocks():
                 self.alert("critical", f"queda maxima atingida: pico {peak:.2f}, agora {eq:.2f}. "
                            "Entradas bloqueadas ate `adabot retomar --limpar queda_maxima`")
             self.store.block("queda_maxima", f"pico {peak:.2f}, patrimonio {eq:.2f}")
+        self.store.unblock("perda_diaria")   # chave antiga (antes do disjuntor); nao e mais usada
         self.store.set("patrimonio", eq)
         return eq
+
+    # ------------------------------------------------------------ disjuntor diario
+    def _save_guard(self, counted: int | None = None):
+        self.store.guard_commit(self.guard.dumps(), counted)
+
+    def guard_cycle(self):
+        """Roda a cada volta, DEPOIS de acompanhar as posicoes e ANTES de qualquer entrada:
+        vira o dia, confere a recuperacao, conta fechamentos em ordem, checa o limite financeiro
+        e aplica o bloqueio. Tudo persistido de forma atomica."""
+        now = self.clock()
+        if self.guard.novo_dia_se_preciso(now):
+            self.store.event("info", "risco_novo_dia", f"dia UTC {self.guard.st.dia}: aguardando conferencia "
+                             "(dados, reconciliacao, conexao, relogio) antes de liberar entradas")
+            self._save_guard()
+        was_blocked = bool(self.guard.st.bloqueio)
+        # 1) fechamentos ainda nao contados, em ordem (hora UTC, id)
+        for p in self.store.uncounted_closes(self.cfg.modo):
+            msgs = self.guard.registrar_fechamento(p.id, p.closed_ms or now, D(p.pnl),
+                                                   {"variante": p.variante, "simbolo": p.simbolo,
+                                                    "r": str(p.pnl_r), "saida": p.exit_reason})
+            self._save_guard(p.id)
+            for m in msgs:
+                self.store.event("warn" if "BLOQUEIO" not in m else "error", "disjuntor", m, p.id)
+        # 2) conferencia do novo dia
+        if self.guard.st.recuperacao_pendente and now - self._guard_try_ms >= 60_000:
+            self._guard_try_ms = now
+            problems = self.executor.reconcile() if self.executor else ["sem executor"]
+            blocks = self.store.blocks()
+            checks = {
+                "reconciliacao": not problems,
+                "dados_em_dia": "dados_atrasados" not in blocks,
+                "relogio": "relogio" not in blocks,
+                "conexao": all(s in self.prices for s in self.symbols),
+                "estado_certo": "estado_incerto" not in blocks,
+            }
+            eq = self.equity()
+            falhas = self.guard.confirmar_recuperacao(eq, checks)
+            self._save_guard()
+            if falhas:
+                self.store.event("warn", "risco_recuperacao", "dia ainda nao liberado: " + ", ".join(falhas))
+            else:
+                self.store.event("info", "risco_recuperacao",
+                                 f"dia {self.guard.st.dia} liberado; patrimonio inicial {eq:.2f}; "
+                                 f"risco normal {self.risk_pct * 100}% por operacao")
+        # 3) limite financeiro (realizado + nao realizado + custos)
+        eq = self.equity()
+        for m in self.guard.checar_financeiro(eq, now):
+            self.store.event("error", "disjuntor", m)
+        self._save_guard()
+        if self.guard.st.bloqueio and not was_blocked:
+            self._on_block(eq)
+        if self.guard.bloqueado(now) and self.guard_cfg.fechar_posicoes_no_bloqueio:
+            self._close_all_for_block()
+        self.update_shadows()
+        self._publish_panel(eq)
+
+    def _on_block(self, eq):
+        st = self.guard.st
+        opens = [p for p in self.store.open_positions(self.cfg.modo)]
+        data = {"estado": st.bloqueio, "motivo": st.motivo, "hora_utc": st.bloqueado_em_ms,
+                "perdas_do_dia": st.perdas_do_dia, "resultado_realizado_dia": st.resultado_realizado_dia,
+                "patrimonio_inicio_dia": st.patrimonio_inicio_dia, "patrimonio": str(eq),
+                "posicoes_abertas": [(p.id, p.variante, p.status) for p in opens],
+                "acao": "encerrar posicoes" if self.guard_cfg.fechar_posicoes_no_bloqueio else "manter protecoes",
+                "volatilidade": {s: self._recent_vol(s) for s in self.symbols}}
+        self.store.event("error", "bloqueio_diario", f"{st.bloqueio}: {st.motivo}. Novas entradas bloqueadas ate "
+                         "o fim do dia UTC; nenhum sinal pode liberar.", data=data)
+        self.alert("error", f"BLOQUEIO {st.bloqueio}: {st.motivo}. Entradas bloqueadas ate 00:00 UTC. "
+                   + ("Encerrando posicoes abertas." if self.guard_cfg.fechar_posicoes_no_bloqueio
+                      else "Posicoes abertas seguem protegidas."))
+        # Entradas sao ordens a mercado: nao ha ordem de entrada pendurada para cancelar. Uma entrada
+        # em andamento (status opening) termina e, se executar, e encerrada na volta seguinte.
+
+    def _recent_vol(self, sym) -> str | None:
+        rows = self.con.execute("SELECT close FROM candles WHERE symbol=? AND interval='1d' ORDER BY open_time"
+                                " DESC LIMIT 21", (sym,)).fetchall()
+        if len(rows) < 3:
+            return None
+        cl = [float(r[0]) for r in rows][::-1]
+        rets = [b / a - 1 for a, b in zip(cl, cl[1:]) if a > 0]
+        m = sum(rets) / len(rets)
+        return f"{(sum((x - m) ** 2 for x in rets) / max(1, len(rets) - 1)) ** 0.5 * 100:.2f}% ao dia"
+
+    def _close_all_for_block(self):
+        day = self.guard.st.dia
+        for p in self.store.open_positions(self.cfg.modo):
+            if p.status != "open":
+                continue
+            k = f"fechar_bloqueio:{day}:{p.id}"
+            n = int(self.store.get(k) or 0)
+            if n >= 3:
+                continue          # ja tentou 3 vezes hoje; a protecao segue na corretora e o alerta foi enviado
+            self.store.set(k, n + 1)
+            # A protecao (OCO/stop) so e cancelada imediatamente antes da venda: no Spot a quantidade
+            # fica presa na OCO. Se a venda for recusada, o executor reinstala a protecao.
+            self.executor.exit_now(p, "bloqueio_diario")
+            if n + 1 == 3 and self.store.position(p.id).status == "open":
+                self.alert("error", f"posicao {p.id} ({p.variante}) nao foi encerrada apos o bloqueio; "
+                           "protecao mantida")
+
+    def _publish_panel(self, eq):
+        blocks = self.store.blocks()
+        emerg = any(k in blocks for k in EMERGENCIA)
+        pan = self.guard.painel(eq, self.reserved_risk(), eq * self.risk_pct, self.clock(), emerg)
+        peak = D(self.store.get("pico_patrimonio") or eq)
+        sh = self.store.shadows()
+        fech = [x for x in sh if x["status"] == "fechada"]
+        pan.update({
+            "perfil_risco": self.cfg.perfil_risco or "personalizado",
+            "risco_maximo_por_operacao": "2%",
+            "queda_atual_pct": str(((peak - eq) / peak * 100) if peak > 0 else ZERO),
+            "exposicao": str(self.exposure()),
+            "outros_bloqueios": blocks,
+            "sombra_operacoes": len(sh),
+            "sombra_lucrativas": sum(1 for x in fech if D(x["resultado"] or 0) > 0),
+            "sombra_perdedoras": sum(1 for x in fech if D(x["resultado"] or 0) < 0),
+            "sombra_resultado": str(sum((D(x["resultado"] or 0) for x in fech), ZERO)),
+        })
+        self.store.set("painel_risco", json.dumps(pan, default=str))
+
+    # ------------------------------------------------------------ operacoes-sombra
+    def record_shadow(self, spec, sig, reason: str):
+        """Sinal recusado pelo disjuntor: registra a operacao HIPOTETICA. Nao toca patrimonio,
+        contadores nem posicoes reais."""
+        px = self.prices.get(spec.simbolo)
+        if not px:
+            return
+        ref = (px[0] + px[1]) / 2
+        eq = self.equity()
+        plan = plan_trade(eq, eq, ref, sig.stop_trigger, self.rules[spec.simbolo], self.cfg.custos,
+                          risk_pct=self.risk_pct, multiples=spec.alvos, max_exposure_pct=self.max_exposure,
+                          max_cost_share=spec.piso_custo)
+        if not plan.ok:
+            return
+        tgt = plan.targets[spec.alvos[0]].price if spec.alvos else None
+        self.store.shadow_open(variante=spec.nome, simbolo=spec.simbolo, sinal_ms=sig.signal_open_time,
+                               entrada_ms=self.clock(), entrada_ref=plan.entry_price, stop=plan.stop_trigger,
+                               alvo=tgt, risco_r=plan.planned_r, qtd=plan.qty_sell, gasto=plan.spend,
+                               motivo_bloqueio=reason, min_px=ref, max_px=ref)
+        self.store.event("info", "sombra", f"{spec.nome}: entrada hipotetica registrada ({reason})")
+
+    def update_shadows(self):
+        c = self.cfg.custos
+        now = self.clock()
+        for sh in self.store.shadows("aberta"):
+            bid = self.mark(sh["simbolo"])
+            if bid is None:
+                continue
+            lo, hi = min(D(sh["min_px"]), bid), max(D(sh["max_px"]), bid)
+            stop, tgt, q, gasto, r1 = (D(sh["stop"]), D(sh["alvo"]) if sh["alvo"] else None, D(sh["qtd"]),
+                                       D(sh["gasto"]), D(sh["risco_r"]))
+            motivo, px = None, None
+            if bid <= stop:
+                motivo, px = "stop", c.stop_fill_price(stop)
+            elif tgt is not None and bid >= tgt:
+                motivo, px = "alvo", tgt
+            elif utc_day(now) != utc_day(sh["entrada_ms"]):
+                motivo, px = "fim_do_bloqueio", c.market_sell_price(bid)
+            upd = {"min_px": lo, "max_px": hi}
+            entry = D(sh["entrada_ref"])
+            per_r = (entry - stop) if entry > stop else None
+            if per_r:
+                upd["mae_r"] = (lo - entry) / per_r
+                upd["mfe_r"] = (hi - entry) / per_r
+            if motivo:
+                fee = c.maker_fee if motivo == "alvo" else c.taker_fee
+                res = q * px * (ONE - fee) - gasto
+                upd.update(status="fechada", saida_ms=now, saida_px=px, saida_motivo=motivo, resultado=res,
+                           resultado_r=res / r1 if r1 else ZERO)
+            self.store.shadow_update(sh["id"], **upd)
 
     def entries_allowed(self) -> list[str]:
         reasons = []
@@ -201,6 +387,15 @@ class Runner:
             reasons.append("pausado pelo usuario")
         reasons += [f"{k}: {v}" for k, v in self.store.blocks().items()]
         return reasons
+
+    def guard_reason(self) -> str | None:
+        """Motivo do disjuntor para recusar entradas agora (None = liberado pelo disjuntor)."""
+        now = self.clock()
+        if self.guard.st.recuperacao_pendente:
+            return "RECOVERY_PENDING: dia UTC ainda nao conferido"
+        if self.guard.bloqueado(now):
+            return f"{self.guard.st.bloqueio}: {self.guard.st.motivo}"
+        return None
 
     # ------------------------------------------------------------ dados
     def update_prices(self):
@@ -295,6 +490,13 @@ class Runner:
             self.try_enter(spec, sig)
 
     def try_enter(self, spec, sig):
+        self.guard_cycle()          # fechamentos sempre processados antes de autorizar entrada
+        g = self.guard_reason()
+        if g:
+            self.store.event("info", "sinal_ignorado", f"{spec.nome}: sinal ignorado pelo disjuntor ({g})")
+            if self.guard.st.bloqueio:
+                self.record_shadow(spec, sig, g)
+            return None
         blocked = self.entries_allowed()
         if blocked:
             self.store.event("info", "sinal_ignorado", f"{spec.nome}: sinal ignorado ({'; '.join(blocked)})")
@@ -307,7 +509,10 @@ class Runner:
         if not px:
             self.store.event("warn", "sinal_ignorado", f"{spec.nome}: sem preco atual")
             return None
-        ask = px[1]
+        # Referencia = preco medio do livro. O CostModel ja soma meio spread + deslizamento a ela
+        # (como no backtest, onde a referencia e a abertura). Usar o ask contava o meio spread duas
+        # vezes e reduzia a posicao sem motivo (auditoria 17/12/2026, achado B2).
+        ref = (px[0] + px[1]) / 2
         eq = self.update_limits()
         if self.entries_allowed():
             return None
@@ -315,15 +520,28 @@ class Runner:
             self.store.event("info", "sinal_ignorado", f"{spec.nome}: risco aberto somado chegaria ao limite "
                              f"de {self.max_open_risk * 100}%")
             return None
+        reserved = self.reserved_risk()
+        ok, fator, why = self.guard.autorizar(eq * self.risk_pct, eq, reserved, self.clock())
+        if not ok:
+            self.store.event("info", "sinal_ignorado", f"{spec.nome}: {why}")
+            return None
+        risk_pct = self.risk_pct * fator   # fator <= 1: o disjuntor so reduz, nunca aumenta
+        if fator < ONE:
+            self.store.event("info", "risco_reduzido", f"{spec.nome}: risco {self.risk_pct * 100}% -> "
+                             f"{risk_pct * 100:.3f}% para caber no orcamento diario restante")
         quote = self.rules[spec.simbolo].quote_asset
         free_q, _ = self.executor.free_balance(quote)
         room = self.max_exposure * eq - self.exposure()
         cash = min(free_q, room, eq)
-        plan = plan_trade(eq, cash, ask, sig.stop_trigger, self.rules[spec.simbolo], self.cfg.custos,
-                          risk_pct=self.risk_pct, multiples=spec.alvos, max_exposure_pct=self.max_exposure,
+        plan = plan_trade(eq, cash, ref, sig.stop_trigger, self.rules[spec.simbolo], self.cfg.custos,
+                          risk_pct=risk_pct, multiples=spec.alvos, max_exposure_pct=self.max_exposure,
                           max_cost_share=spec.piso_custo)
         if not plan.ok:
             self.store.event("info", "operacao_inviavel", f"{spec.nome}: " + "; ".join(plan.reasons))
+            return None
+        if not self.guard.cabe_no_orcamento(plan.planned_r, eq, reserved):
+            self.store.event("info", "sinal_ignorado", f"{spec.nome}: 1R efetivo {plan.planned_r:.2f} nao cabe "
+                             "no orcamento diario restante")
             return None
         return self.executor.open_position(spec, sig, plan)
 
@@ -376,6 +594,7 @@ class Runner:
         if "estado_incerto" in self.store.blocks():
             self.executor.reconcile()
         self.update_limits()
+        self.guard_cycle()
         updated = self.sync_candles()
         if updated:
             self.on_new_bars(updated)

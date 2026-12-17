@@ -69,6 +69,7 @@ class TradePlan:
     capped_by_cash: bool = False
     loss_per_unit: Decimal = ZERO        # perda estimada por ADA comprada se sair no stop
     targets: dict = field(default_factory=dict)   # k -> TargetInfo
+    stop_market_fallback: bool = False   # stop-limite fora do PERCENT_PRICE_BY_SIDE: usar STOP_LOSS
 
     @property
     def cost_share(self) -> Decimal:
@@ -169,6 +170,9 @@ def plan_trade(equity, cash, entry_ref, stop_trigger, rules: SymbolRules, costs:
     stop_limit = rules.round_price_down(plan.stop_fill)
     stop_errs = rules.check_order(qty_sell, stop_limit)
     plan.reasons += [f"venda no stop: {e}" for e in stop_errs]
+    # Stop muito longe do preco: o preco-limite de um STOP_LOSS_LIMIT seria recusado pelo filtro
+    # PERCENT_PRICE_BY_SIDE. O executor entao usa stop a mercado (STOP_LOSS) nessa posicao.
+    plan.stop_market_fallback = bool(rules.sell_price_errors(stop_limit, entry_ref))
 
     for k in multiples:
         k = D(k)
@@ -177,6 +181,8 @@ def plan_trade(equity, cash, entry_ref, stop_trigger, rules: SymbolRules, costs:
         proceeds = qty_sell * price * (ONE - costs.maker_fee)
         plan.targets[k] = TargetInfo(k, wanted, price, proceeds, proceeds - spend)
         plan.reasons += [f"venda no alvo {k}R: {e}" for e in rules.check_order(qty_sell, price)]
+        plan.reasons += [f"venda no alvo {k}R: {e}" for e in rules.sell_price_errors(price, entry_ref)
+                         if "acima" in e]
     if plan.risk_1r > plan.risk_budget:
         plan.reasons.append("risco apos arredondamento acima do orcamento")
     plan.ok = not plan.reasons
