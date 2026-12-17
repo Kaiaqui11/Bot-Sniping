@@ -18,9 +18,12 @@ ACOES_EMERGENCIA = ("vender_a_mercado", "manter_e_alertar")
 LIVE_OBRIGATORIOS = ("capital_bot", "risco_por_operacao", "exposicao_maxima", "risco_aberto_maximo",
                      "perda_diaria_maxima", "queda_maxima", "acao_emergencia", "variantes")
 
-# Variantes ligadas por padrao no paper: as de saida sem alvo nos horizontes com mais
-# evidencia (diario e 4h), em todos os pares configurados. Mude em [estrategia].
-PAPER_PADRAO_SUFIXOS = ("-D1-CANAL", "-D1-TSMOM", "-H4-CANAL", "-H4-2R")
+# Variantes ligadas por padrao no paper: so o horizonte diario (D1), em todos os pares configurados.
+# Auditoria de 17/12/2026 (docs/auditoria/STATISTICAL_VALIDATION.md): nas 11 moedas escolhidas como
+# em jan/2021, as familias H4-2R e H4-CANAL tiveram expectativa ~0R depois dos custos, e a carteira
+# com elas perdeu dinheiro; ETH-H4-2.5R falhou na reserva final. Para voltar ao padrao antigo, liste
+# as variantes em [estrategia] variantes.
+PAPER_PADRAO_SUFIXOS = ("-D1-CANAL", "-D1-TSMOM")
 
 
 @dataclass

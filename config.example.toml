@@ -19,7 +19,7 @@ risco_aberto_maximo = 0.01     # perda somada se TODAS as posicoes abertas bates
 max_posicoes = 6
 
 [estrategia]
-# Variantes ligadas no paper. Vazio = padrao: *-D1-CANAL, *-D1-TSMOM, *-H4-CANAL e *-H4-2R de cada par.
+# Variantes ligadas no paper. Vazio = padrao: *-D1-CANAL e *-D1-TSMOM de cada par (auditoria 17/12/2026: H4 sem vantagem depois dos custos).
 # Liste o catalogo com: adabot variantes
 variantes = []
 
