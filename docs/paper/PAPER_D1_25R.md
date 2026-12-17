@@ -31,7 +31,7 @@ Pontos contra, registrados antes de comecar:
 
 ## Datas
 
-- Inicio do teste limpo: _a preencher quando o robo subir_ (ver `adabot --config config-paper-d1-25r.toml status`)
+- Inicio do teste limpo: **2026-12-17 17:16 UTC**, impressao das regras `2804dbae5f4d228b`. Tarefa do Windows: `adabot-paper-d1-25r`.
 - Revisao junto com o paper do D1-TSMOM.
 
 ## Criterio (definido antes de ver resultados)
