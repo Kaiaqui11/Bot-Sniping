@@ -91,7 +91,7 @@ Estados: Não analisado · Analisado · Pendente · Em desenvolvimento · Implem
 | Reserva final | Corrigido / gasto | Reuso | Alta | Uso único | Protocolo `[E3]` | Implementado | — | ETH-H4-2.5R reprovada (−0,50R, 14 ops) | Novo teste só com dados após 30/11/2026 |
 | Variantes H4/H1 | Analisado | Sem vantagem líquida | Alta | Fora do padrão | `[E2]` | Implementado (padrão) | Executado | ~0R em 11 moedas | Descartar após paper |
 | D1-CANAL | Analisado | Entrada ≈ aleatória (p = 0,20) | Média | Manter só no paper | `[E2]` | — | Executado | +0,34R médio em 11 moedas, mas resultado vem da saída e da alta do mercado | Paper |
-| D1-TSMOM | Analisado | Melhor candidata | — | Paper | `[E1]` Liu e Tsyvinski 2021; `[E2]` p = 0,002 contra entradas aleatórias | — | Executado | +0,14R, 8 de 11 moedas positivas | Paper pré-registrado |
+| D1-TSMOM | Analisado | Melhor candidata | — | Paper | `[E1]` Liu e Tsyvinski 2021; `[E2]` p = 0,002 contra entradas aleatórias | — | Executado | +0,14R, 8 de 11 moedas positivas; na reserva (aberta por engano meu, só ADA) −0,33R em 20 operações | Paper pré-registrado |
 | Limites do backtest | Corrigido | Sem perda diária/queda | Alta | Simular | Consistência | Implementado | Testado | Carteira ex-ante parou na queda de 15% | — |
 | Custos | Analisado | Estimados | Média | Medir no paper | — | — | Executado (stress) | D1 aguenta até ~5× o deslizamento | Medir spread real |
 | Detector de regime | Analisado | Inexistente | Oportunidade | Hipótese vol/MM200 | `[E2]` descritivo | — | Executado | Sinal fraco, erro padrão grande | Pré-registrar e testar no paper |

@@ -1,0 +1,15 @@
+# Changelog
+
+## Auditoria de 17/12/2026 (branch claude/project-thread-eqk3ja)
+* Corrigido: resíduo (poeira) contado como lucro no backtest (achado também pela etapa 2; versão dela mantida, teste adicional).
+* Corrigido: critério de aprovação passa a exigir expectativa > 0 e intervalo de 90% (bootstrap em blocos) acima de zero; antes aprovava variantes com expectativa negativa.
+* Corrigido: stop longe do preço era recusado pelo filtro PERCENT_PRICE_BY_SIDE e caía na emergência; agora usa STOP_LOSS a mercado. Simulador aplica o filtro.
+* Corrigido: live usava o ask como referência e contava meio spread duas vezes; agora usa o meio do livro.
+* Novo: `adabot backtest --avaliar-reserva` (uso único, trava `RESERVA_USADA.json`), `reports/EXPERIMENT_LOG.csv`, limites de perda diária e queda máxima simulados na carteira, colunas fator de lucro, IC90, perdas seguidas e poeira.
+* Mudado: padrão do paper só com variantes diárias (D1-CANAL e D1-TSMOM).
+* Novo: `research/` (entradas aleatórias, Monte Carlo, saídas com mesmas entradas, regimes, BTC prevendo ADA, download e importação de data.binance.vision).
+* Novo: `docs/auditoria/` com os 12 documentos.
+* Testes: 47 → 55 (mais os da etapa 2), todos passando.
+
+## Etapa 2 (commit 776a581) e etapa 1
+Ver README.

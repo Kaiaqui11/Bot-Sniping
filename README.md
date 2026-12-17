@@ -247,12 +247,18 @@ Ainda não há base para ligar o live. O próximo passo recomendado é escolher 
 
 ---
 
+### Auditoria independente (17/12/2026)
+
+Resumo em [`docs/auditoria/PROJECT_AUDIT.md`](docs/auditoria/PROJECT_AUDIT.md). Principais conclusões: nas 11 maiores moedas de jan/2021 (sem o viés de escolher as que já subiram), a carteira padrão com 4 h **perde** dinheiro; só o diário fica positivo e ainda sem significância; o momentum diário (D1-TSMOM) é a única regra cuja entrada supera entradas aleatórias. O paper passou a usar só D1. ETH-H4-2.5R foi reprovada na reserva final, que está gasta.
+
+---
+
 ## 8. Como não se enganar (protocolo)
 
 1. **Parâmetros fixados antes dos resultados.** Os números do catálogo (seção 3) foram escritos antes de rodar o backtest real e não devem ser ajustados para "melhorar" o resultado.
-2. **Reserva final intocada.** Os 20% finais do histórico não entram na comparação. Eles rodam **uma vez**, só para a variante escolhida (`adabot backtest --reserva-final 0 --variantes <escolhida>`).
+2. **Reserva final intocada.** Os 20% finais do histórico não entram na comparação. Eles rodam **uma vez**, só para a variante escolhida: `adabot backtest --avaliar-reserva --variantes <escolhida>` (o comando recusa uma segunda avaliação). **Já usada em 17/12/2026 (ETH-H4-2.5R).**
 3. **Correção por testar muitas variantes.** Com 9 variantes × 6 pares = 54 testes, alguma vai parecer boa por sorte. O relatório traz o **Sharpe deflacionado** (Bailey e López de Prado, 2014): a probabilidade de o resultado ser real descontando o número de testes. Acima de 0,95 é convincente; perto de 0,5 é cara ou coroa.
-4. **Critério mínimo para ir à reserva final:** ≥ 30 operações, lucro com **deslizamento dobrado** e lucro **sem as 5 melhores operações**.
+4. **Critério mínimo para ir à reserva final:** ≥ 30 operações, expectativa positiva com intervalo de 90% acima de zero, lucro com **deslizamento dobrado** e lucro **sem as 5 melhores operações**. Toda execução fica em `reports/EXPERIMENT_LOG.csv`.
 5. **Blocos cronológicos:** uma variante boa deve ganhar na maioria dos 4 blocos, não só num período de euforia.
 6. **Comparar sempre** com comprar e manter cada par e com ficar parado em USDT.
 7. **Paper antes do real:** algumas semanas de paper no VPS, comparando custos reais com os estimados.
