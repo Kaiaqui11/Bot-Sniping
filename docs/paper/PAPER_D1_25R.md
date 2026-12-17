@@ -1,7 +1,7 @@
-# Segundo paper: rompimento diario com alvo fixo de 2,5R (D1-2.5R)
+# Terceiro paper: rompimento diario com alvo fixo de 2,5R (D1-2.5R)
 
-Aprovado pelo usuario em 17/12/2026, para rodar AO LADO do paper do D1-TSMOM, sem altera-lo.
-Configuracao: `config-paper-d1-25r.toml` (banco `data/paper-d1-25r.sqlite`, ordens com prefixo `pt2`).
+Aprovado pelo usuario em 17/12/2026, para rodar AO LADO dos papers do D1-TSMOM (com e sem alvo), sem altera-los.
+Configuracao: `config-paper-d1-25r.toml` (banco `data/paper-d1-25r.sqlite`, ordens com prefixo `pt3`).
 
 ## Por que esta variante
 
