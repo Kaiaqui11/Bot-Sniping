@@ -43,6 +43,13 @@ CREATE TABLE IF NOT EXISTS events (
   kind TEXT NOT NULL, position_id INTEGER, msg TEXT NOT NULL, data_json TEXT
 );
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_ms INTEGER);
+CREATE TABLE IF NOT EXISTS sombra (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, variante TEXT NOT NULL, simbolo TEXT NOT NULL,
+  sinal_ms INTEGER, entrada_ms INTEGER, entrada_ref TEXT, stop TEXT, alvo TEXT, risco_r TEXT,
+  qtd TEXT, gasto TEXT, motivo_bloqueio TEXT, status TEXT NOT NULL,   -- aberta | fechada
+  min_px TEXT, max_px TEXT, saida_ms INTEGER, saida_px TEXT, saida_motivo TEXT,
+  resultado TEXT, resultado_r TEXT, mae_r TEXT, mfe_r TEXT
+);
 CREATE TABLE IF NOT EXISTS commands (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, cmd TEXT NOT NULL, arg TEXT,
   done_ms INTEGER, result TEXT
@@ -98,6 +105,11 @@ class Store:
         self.con = con
         self.clock = clock
         con.executescript(SCHEMA)
+        cols = {r[1] for r in con.execute("PRAGMA table_info(positions)").fetchall()}
+        if "contado_risco" not in cols:   # migracao: bancos antigos ganham a coluna (0 = ainda nao contado)
+            con.execute("ALTER TABLE positions ADD COLUMN contado_risco INTEGER DEFAULT 0")
+            # posicoes fechadas antes desta versao nao entram no disjuntor
+            con.execute("UPDATE positions SET contado_risco=1 WHERE status IN ('closed','cancelled')")
         con.commit()
 
     # ------------------------------------------------------------ posicoes
@@ -199,6 +211,42 @@ class Store:
 
     def unblock(self, reason_key: str):
         self.delete(f"bloqueio:{reason_key}")
+
+    # ------------------------------------------------------------ disjuntor de risco
+    def uncounted_closes(self, modo: str) -> list[Position]:
+        """Posicoes TOTALMENTE fechadas ainda nao contadas pelo disjuntor, em ordem (hora, id)."""
+        ps = self.positions("status='closed' AND modo=? AND COALESCE(contado_risco,0)=0", (modo,))
+        return sorted(ps, key=lambda p: (p.closed_ms or 0, p.id))
+
+    def guard_commit(self, state_json: str, counted_pos_id: int | None = None):
+        """Grava o estado do disjuntor e marca a posicao como contada NA MESMA transacao
+        (atomico: uma queda entre os dois nunca conta a mesma perda duas vezes nem a perde)."""
+        t = self.clock()
+        with self.con:
+            self.con.execute("INSERT INTO kv VALUES ('guarda_risco',?,?) ON CONFLICT(k) DO UPDATE SET"
+                             " v=excluded.v, updated_ms=excluded.updated_ms", (state_json, t))
+            if counted_pos_id is not None:
+                self.con.execute("UPDATE positions SET contado_risco=1 WHERE id=?", (counted_pos_id,))
+
+    # ------------------------------------------------------------ operacoes-sombra
+    def shadow_open(self, **kw) -> int:
+        cols = ", ".join(kw)
+        cur = self.con.execute(f"INSERT INTO sombra ({cols}, status) VALUES ({','.join('?' * len(kw))}, 'aberta')",
+                               [str(v) if isinstance(v, Decimal) else v for v in kw.values()])
+        self.con.commit()
+        return cur.lastrowid
+
+    def shadows(self, status: str | None = None) -> list[dict]:
+        q = "SELECT * FROM sombra" + (" WHERE status=?" if status else "") + " ORDER BY id"
+        cur = self.con.execute(q, (status,) if status else ())
+        cols = [c[0] for c in cur.description]
+        return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+    def shadow_update(self, sid: int, **kw):
+        sets = ", ".join(f"{k}=?" for k in kw)
+        self.con.execute(f"UPDATE sombra SET {sets} WHERE id=?",
+                         [str(v) if isinstance(v, Decimal) else v for v in kw.values()] + [sid])
+        self.con.commit()
 
     # ------------------------------------------------------------ comandos
     def command(self, cmd: str, arg: str | None = None) -> int:
