@@ -26,8 +26,10 @@ O robo guarda uma impressao digital dessas regras e a data de inicio (`adabot st
 
 Preenchida quando o robo rodar pela primeira vez com dados reais (ver `adabot status`):
 
-- Inicio do teste limpo: _a preencher_
-- Revisao minima: inicio + 3 meses. Revisao final: inicio + 6 meses.
+- Inicio do teste limpo: **2026-12-17 16:58 UTC** (13:58 em Brasilia), impressao das regras `ba383aa599cd6770`.
+  Primeiro sinal possivel: fechamento diario de 2026-12-18 00:00 UTC.
+- Revisao minima: 2027-03-17. Revisao final: 2027-06-17.
+- Onde roda: PC Windows do usuario, tarefa agendada `adabot-paper` (para se o PC dormir ou desligar).
 
 ## O que esperar (numeros do backtest, nao promessa)
 
