@@ -16,7 +16,11 @@ Premissas (repetidas no relatorio):
   * Stop e alvo no mesmo candle: se houver candles menores no banco (ex.: 5m), a
     sequencia e reconstruida com eles; o que continuar ambiguo assume STOP primeiro.
   * Spot, sem alavancagem: a soma das posicoes nunca passa do caixa nem da exposicao maxima.
-  * Residuo de ADA abaixo do stepSize fica na carteira, marcado pelo ultimo preco.
+  * Residuo (poeira) abaixo do stepSize fica na carteira mas vale ZERO no patrimonio, no
+    lucro e no dimensionamento, como no modo live (Runner.equity) e no 1R (risk.py). O valor
+    de mercado da poeira aparece a parte em `dust_value`. Antes da auditoria de 17/12/2026 ela
+    era somada ao patrimonio: em variantes com muitas operacoes (H1) a poeira acumulada e
+    valorizada chegou a transformar operacoes com prejuizo em "lucro" (ver PROJECT_AUDIT.md, C1).
 """
 from __future__ import annotations
 
@@ -156,8 +160,13 @@ def _refine(c: Candle, sub: Sequence[Candle] | None, sub_times: list[int] | None
 def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: dict,
                   costs: CostModel, start_equity=D("1000"), risk_pct=D("0.0025"),
                   max_positions: int = 10, max_exposure=D("1"), refine: dict | None = None,
-                  label: str = "carteira", max_open_risk=None) -> Result:
+                  label: str = "carteira", max_open_risk=None, trade_from_ms: int | None = None,
+                  daily_loss=None, max_drawdown_block=None) -> Result:
     """bars[(simbolo, intervalo)] e daily[simbolo] = listas de Candle; rules[simbolo] = SymbolRules.
+    trade_from_ms: sinais antes deste instante sao ignorados (os candles anteriores servem so de
+    historico; usado para avaliar a reserva final sem vazar operacoes do periodo de desenvolvimento).
+    daily_loss / max_drawdown_block: mesmos bloqueios de entrada do Runner (fracao do capital inicial
+    no dia UTC / fracao do pico). A queda maxima bloqueia ate o fim, como no live (destrava so por comando).
     refine[simbolo] = candles menores (opcional) para desfazer ambiguidade stop/alvo."""
     res = Result(label, costs, D(start_equity))
     sleeves = [_Sleeve(s, bars[(s.simbolo, s.intervalo)], rules[s.simbolo]) for s in specs]
@@ -176,15 +185,15 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
     events.sort()
     if events:
         res.start_ms, res.end_ms = events[0][0], events[-1][0]
+        if trade_from_ms is not None:
+            res.start_ms = max(res.start_ms, trade_from_ms)
 
     def equity_now() -> Decimal:
         e = cash
         for sl in sleeves:
             if sl.pos:
                 e += sl.pos.plan.qty_net * last_px.get(sl.spec.simbolo, sl.pos.plan.entry_ref)
-        for sym, q in dust.items():
-            e += q * last_px.get(sym, ZERO)
-        return e
+        return e   # poeira avaliada em zero (ver docstring do modulo)
 
     def open_risk_now() -> Decimal:
         """Perda somada se TODAS as posicoes abertas batessem no stop atual agora."""
@@ -229,6 +238,23 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
         sl.pos = None
         tr.patrimonio_apos = equity_now()
 
+    day_start: dict[int, Decimal] = {}
+    peak = [D(start_equity)]
+    dd_blocked = [False]
+
+    def limits_block(t: int) -> str | None:
+        eq = equity_now()
+        d = t // DAY_MS
+        day_start.setdefault(d, eq)
+        peak[0] = max(peak[0], eq)
+        if max_drawdown_block is not None and peak[0] - eq >= D(max_drawdown_block) * peak[0]:
+            dd_blocked[0] = True
+        if dd_blocked[0]:
+            return "queda maxima atingida (entradas bloqueadas)"
+        if daily_loss is not None and day_start[d] - eq >= D(daily_loss) * D(start_equity):
+            return "limite de perda diaria"
+        return None
+
     for t, kind, si, i in events:
         sl = sleeves[si]
         spec, c = sl.spec, sl.bars[i]
@@ -240,6 +266,10 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
                 continue
             sig, sidx = sl.pending
             sl.pending = None
+            why = limits_block(t) if (daily_loss is not None or max_drawdown_block is not None) else None
+            if why:
+                res.skipped.append((spec.nome, fmt_utc(sig.signal_open_time), why))
+                continue
             if c.open_time != sl.bars[sidx].close_time + 1:
                 res.skipped.append((spec.nome, fmt_utc(sig.signal_open_time), "lacuna de dados apos o sinal"))
                 continue
@@ -294,14 +324,17 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
                         p.stop = ns
                 elif spec.saida == "sinal" and signal_exit(spec, window):
                     p.exit_next_open = True
-        res.equity_curve.append((t, equity_now()))
+        if trade_from_ms is None or t >= trade_from_ms:
+            res.equity_curve.append((t, equity_now()))
+            if daily_loss is not None or max_drawdown_block is not None:
+                limits_block(t)   # acompanha inicio do dia e pico a cada fechamento
         if sl.pos is None and sl.pending is None:
             window = sl.bars[max(0, i + 1 - sl.need): i + 1]
             dl = daily.get(spec.simbolo, [])
             k = bisect.bisect_left(daily_close.get(spec.simbolo, []), t)  # diarios fechados antes de t
             dwin = dl[max(0, k - 60):k]
             sig = entry_signal(spec, window, dwin, sl.rules.tick_size)
-            if sig is not None:
+            if sig is not None and (trade_from_ms is None or t >= trade_from_ms):
                 sl.pending = (sig, i)
 
     for sl in sleeves:
@@ -394,6 +427,52 @@ def deflated_sharpe(sr: float, skew: float, kurt: float, n: int, trial_srs: list
     return nd.cdf((sr - sr0) * math.sqrt(n - 1) / math.sqrt(den))
 
 
+def bootstrap_mean_ci(xs: list[float], reps: int = 4000, alpha: float = 0.10, seed: int = 7,
+                      block: int = 1) -> tuple[float, float, float]:
+    """Intervalo de confianca (1-alpha) da MEDIA por bootstrap (percentil), reprodutivel (semente fixa).
+    block > 1 = bootstrap em blocos moveis (preserva dependencia entre operacoes seguidas).
+    Retorna (inferior, superior, fracao das reamostras com media <= 0)."""
+    import random
+    n = len(xs)
+    if n < 5:
+        return float("nan"), float("nan"), float("nan")
+    rnd = random.Random(seed)
+    b = max(1, min(block, n))
+    starts = n - b + 1
+    means = []
+    for _ in range(reps):
+        tot, k = 0.0, 0
+        while k < n:
+            i = rnd.randrange(starts)
+            for x in xs[i:i + b]:
+                if k >= n:
+                    break
+                tot += x
+                k += 1
+        means.append(tot / n)
+    means.sort()
+    lo = means[int(alpha / 2 * reps)]
+    hi = means[min(reps - 1, int((1 - alpha / 2) * reps))]
+    return lo, hi, sum(1 for m in means if m <= 0) / reps
+
+
+def t_stat(xs: list[float]) -> float:
+    n = len(xs)
+    if n < 3:
+        return float("nan")
+    m = sum(xs) / n
+    sd = math.sqrt(sum((x - m) ** 2 for x in xs) / (n - 1))
+    return m / (sd / math.sqrt(n)) if sd > 0 else float("nan")
+
+
+def max_consecutive_losses(trades) -> int:
+    best = cur = 0
+    for t in trades:
+        cur = cur + 1 if t.resultado <= 0 else 0
+        best = max(best, cur)
+    return best
+
+
 def summarize(res: Result) -> dict:
     closed = [t for t in res.trades if not t.motivo_saida.startswith("aberta")]
     wins = [t for t in closed if t.resultado > 0]
@@ -404,6 +483,10 @@ def summarize(res: Result) -> dict:
     top5 = sorted((t.resultado for t in res.trades), reverse=True)[:5]
     days = max(D(res.end_ms - res.start_ms) / DAY_MS, ONE)
     sr, skew, kurt, nd = sharpe_stats(daily_returns(res.equity_curve))
+    rs = [float(t.resultado_r) for t in closed]
+    lo, hi, p_le0 = bootstrap_mean_ci(rs, block=3)
+    gross_win = sum((t.resultado for t in wins), ZERO)
+    gross_loss = -sum((t.resultado for t in losses), ZERO)
     return {
         "variante": res.variante,
         "operacoes_fechadas": n,
@@ -418,6 +501,11 @@ def summarize(res: Result) -> dict:
         "expectativa": (sum(t.resultado for t in closed) / n) if n else ZERO,
         "expectativa_r": (sum(t.resultado_r for t in closed) / n) if n else ZERO,
         "maior_ganho_r": max((t.resultado_r for t in closed), default=ZERO),
+        "soma_resultados": sum((t.resultado for t in res.trades), ZERO),
+        "residuo_valor": res.dust_value,
+        "fator_lucro": (gross_win / gross_loss) if gross_loss > 0 else ZERO,
+        "exp_r_ic90_inf": lo, "exp_r_ic90_sup": hi, "p_boot_exp_r_le0": p_le0, "t_exp_r": t_stat(rs),
+        "max_perdas_seguidas": max_consecutive_losses(closed),
         "queda_max": mdd,
         "queda_max_pct": mdd_pct * 100,
         "maior_recuperacao_dias": D(rec_ms) / DAY_MS,
@@ -453,8 +541,18 @@ def fold_stats(res: Result, folds: int = 4) -> list[dict]:
 
 
 def passes_gate(row: dict, row_x2: dict) -> list[str]:
-    """Criterios pre-registrados para uma variante ir a reserva final (README, protocolo)."""
+    """Criterios para uma variante ir a reserva final (README, protocolo).
+
+    Revisado na auditoria de 17/12/2026: alem dos criterios originais (30 operacoes, lucro com
+    deslizamento dobrado, lucro sem as 5 melhores) exige expectativa positiva em R e que o limite
+    inferior do intervalo de 90% (bootstrap em blocos) da expectativa seja > 0. Sem isso, uma
+    variante podia "passar" com expectativa negativa (ver PROJECT_AUDIT.md, C1 e A3)."""
     fails = []
+    if row["expectativa_r"] <= 0:
+        fails.append(f"expectativa {row['expectativa_r']:.3f}R <= 0")
+    lo = row.get("exp_r_ic90_inf")
+    if lo is not None and not (lo > 0):
+        fails.append(f"intervalo de 90% da expectativa inclui zero (limite inferior {lo:.3f}R)")
     if row["operacoes_fechadas"] < 30:
         fails.append(f"so {row['operacoes_fechadas']} operacoes (minimo 30)")
     if row_x2["lucro_liquido"] <= 0:

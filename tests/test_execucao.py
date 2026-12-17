@@ -303,3 +303,34 @@ def test_ordem_desconhecida_bloqueia(env, rules):
     probs = ex.reconcile()
     assert any("outra instancia" in p for p in probs)
     assert "estado_incerto" in ex.store.blocks()
+
+
+# ---------------------------------------------------------------- auditoria 17/12/2026
+def test_stop_longe_usa_stop_a_mercado_em_vez_de_cair_na_emergencia(env, rules):
+    """Achado A1: stop mais de 20% abaixo do preco deixa o preco-limite do STOP_LOSS_LIMIT fora do
+    filtro PERCENT_PRICE_BY_SIDE (askMultiplierDown 0,8 no ADAUSDT). Antes a protecao era recusada
+    3 vezes e o robo vendia a mercado na emergencia. Agora usa STOP_LOSS e a posicao fica protegida."""
+    sim, make, alerts = env
+    sim.sell_bands["ADAUSDT"] = (D("0.8"), D("2"))
+    ex = make()
+    stop = "0.3100"   # 22,5% abaixo de 0,40: limite 1% abaixo = 0,3069 < 0,8 x 0,40005
+    p = plan_trade(D("1000"), D("1000"), D("0.4001"), D(stop), rules, CostModel(), multiples=SPEC_CANAL.alvos)
+    assert p.ok, p.reasons
+    assert p.stop_market_fallback
+    pos = ex.open_position(SPEC_CANAL, _signal(stop), p)
+    assert pos.status == "open" and pos.protected == 1
+    stops = [o for o in sim.orders.values() if o["side"] == "SELL" and o["status"] == "NEW"]
+    assert len(stops) == 1 and stops[0]["type"] == "STOP_LOSS"
+    assert stops[0]["origQty"] == D(pos.qty_protected)
+    assert len(buys(sim)) == 1 and not sells_filled(sim)
+    assert not any(lvl == "critical" for lvl, _ in alerts)
+
+
+def test_stop_perto_continua_stop_limitado_com_filtro(env, rules):
+    sim, make, alerts = env
+    sim.sell_bands["ADAUSDT"] = (D("0.8"), D("2"))
+    ex = make()
+    pos = ex.open_position(SPEC_OCO, _signal(), _plan(SPEC_OCO, rules))
+    assert pos.protected == 1
+    legs = [o for o in sim.orders.values() if o["side"] == "SELL" and o["status"] == "NEW"]
+    assert {o["type"] for o in legs} == {"STOP_LOSS_LIMIT", "LIMIT_MAKER"}

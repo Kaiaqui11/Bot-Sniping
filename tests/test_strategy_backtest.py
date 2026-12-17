@@ -184,3 +184,67 @@ def test_csv(tmp_path, usdt_rules):
     lines = p.read_text(encoding="utf-8").splitlines()
     assert lines[0].startswith("grupo;variante;simbolo;sinal_utc")
     assert len(lines) == 2
+
+
+# ---------------------------------------------------------------- auditoria 17/12/2026
+def _synth(seed=11, days=240):
+    raw = synth_rows(seed, days, 0.40, drift=0.0004, vol=0.012)
+    return {iv: to_candles(r) for iv, r in raw.items()}
+
+
+def test_backtest_sem_vazamento_do_futuro_em_toda_a_serie(usdt_rules):
+    """Propriedade: cortar o historico em T nao muda nenhuma operacao que FECHOU antes de T.
+    Se alguma regra olhasse candles futuros, mudar/omitir o futuro mudaria o passado."""
+    d = _synth()
+    for nome in ("ADA-H4-CANAL", "ADA-H4-2R", "ADA-D1-TSMOM"):
+        spec = catalogo()[nome]
+        bars = d["4h"] if spec.intervalo == "4h" else d["1d"]
+        full = bt.run(bars, usdt_rules, CostModel(), spec, daily=d["1d"])
+        cut_ms = bars[len(bars) * 2 // 3].open_time
+        part = bt.run([b for b in bars if b.close_time < cut_ms], usdt_rules, CostModel(), spec,
+                      daily=[c for c in d["1d"] if c.close_time < cut_ms])
+        fechadas = lambda r: [(t.entrada_utc, t.saida_utc, t.resultado) for t in r.trades
+                              if t.saida_ms and t.saida_ms < cut_ms - 1 and not t.motivo_saida.startswith("aberta")]
+        assert fechadas(part) == fechadas(full), nome
+
+
+def test_poeira_nao_vira_lucro(usdt_rules):
+    """Achado C1: o lucro (patrimonio final - inicial) tem de ser a soma dos resultados das
+    operacoes; a poeira abaixo do stepSize vale zero, como no live, e aparece a parte."""
+    d = _synth(seed=5)
+    spec = catalogo()["ADA-H4-CANAL"]
+    r = bt.run(d["4h"], usdt_rules, CostModel(), spec, daily=d["1d"])
+    assert len(r.trades) >= 3
+    s = bt.summarize(r)
+    if r.open_at_end == 0:
+        assert abs(s["lucro_liquido"] - s["soma_resultados"]) < D("0.000001")
+    assert s["residuo_valor"] >= 0
+
+
+def test_reprova_expectativa_negativa():
+    row = {"operacoes_fechadas": 200, "expectativa_r": D("-0.05"), "exp_r_ic90_inf": -0.2,
+           "lucro_sem_top5": D("10")}
+    falhas = bt.passes_gate(row, {"lucro_liquido": D("50")})
+    assert any("expectativa" in f for f in falhas)
+
+
+def test_bootstrap_reprodutivel_e_coerente():
+    xs = [1.0, -1.0, 2.0, -1.0, -1.0, 3.0, -1.0, 0.5, -1.0, 2.5] * 5
+    a = bt.bootstrap_mean_ci(xs, reps=2000, block=3)
+    b = bt.bootstrap_mean_ci(xs, reps=2000, block=3)
+    assert a == b
+    m = sum(xs) / len(xs)
+    assert a[0] < m < a[1]
+
+
+def test_limites_de_perda_bloqueiam_entradas_no_backtest(usdt_rules):
+    d = _synth(seed=3)
+    spec = catalogo()["ADA-H4-CANAL"]
+    k = {(spec.simbolo, spec.intervalo): d["4h"]}
+    livre = bt.run_portfolio([spec], k, {spec.simbolo: d["1d"]}, {spec.simbolo: usdt_rules}, CostModel(),
+                             max_positions=1)
+    travado = bt.run_portfolio([spec], k, {spec.simbolo: d["1d"]}, {spec.simbolo: usdt_rules}, CostModel(),
+                               max_positions=1, max_drawdown_block=D("0.000001"))
+    assert len(travado.trades) <= len(livre.trades)
+    if len(livre.trades) > 1 and any(t.resultado < 0 for t in livre.trades):
+        assert any("queda maxima" in w for _, _, w in travado.skipped)

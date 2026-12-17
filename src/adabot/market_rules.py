@@ -46,6 +46,29 @@ class SymbolRules:
     def round_qty_down(self, q: Decimal) -> Decimal:
         return floor_to_step(D(q), self.step_size)
 
+    def sell_price_band(self, ref: Decimal) -> tuple[Decimal, Decimal] | None:
+        """Faixa de preco aceita para ordens de VENDA com preco (filtro PERCENT_PRICE_BY_SIDE):
+        [ref * askMultiplierDown, ref * askMultiplierUp], onde ref aproxima o preco medio dos
+        ultimos `avgPriceMins` minutos (ou o preco de referencia da Binance). None = sem filtro.
+        Doc: https://developers.binance.com/docs/binance-spot-api-docs/filters"""
+        f = self.percent_price_by_side or {}
+        if not f.get("askMultiplierDown") or not ref:
+            return None
+        return D(ref) * D(f["askMultiplierDown"]), D(ref) * D(f.get("askMultiplierUp", "0") or "0")
+
+    def sell_price_errors(self, price: Decimal, ref: Decimal) -> list[str]:
+        band = self.sell_price_band(ref)
+        if band is None:
+            return []
+        lo, hi = band
+        errs = []
+        if D(price) < lo:
+            errs.append(f"preco de venda {price} abaixo de {lo:.8f} (PERCENT_PRICE_BY_SIDE: "
+                        f"{self.percent_price_by_side.get('askMultiplierDown')} x preco medio {ref})")
+        if hi and D(price) > hi:
+            errs.append(f"preco de venda {price} acima de {hi:.8f} (PERCENT_PRICE_BY_SIDE)")
+        return errs
+
     def check_order(self, qty: Decimal, price: Decimal, market: bool = False) -> list[str]:
         """Retorna a lista de violacoes (vazia = ordem valida)."""
         errs = []

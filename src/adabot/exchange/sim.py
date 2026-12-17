@@ -38,6 +38,9 @@ class SimExchange:
         self.faults: list[dict] = []
         self.market_fill_ratio: Decimal | None = None
         self.calls: list[tuple[str, dict]] = []
+        # Filtro PERCENT_PRICE_BY_SIDE para vendas com preco: simbolo -> (askMultiplierDown, askMultiplierUp).
+        # A referencia e o preco medio atual (bid+ask)/2. Vazio = sem filtro (comportamento antigo).
+        self.sell_bands: dict[str, tuple[Decimal, Decimal]] = {}
 
     # ------------------------------------------------------------ utilidades
     def _pair(self, symbol: str):
@@ -132,6 +135,11 @@ class SimExchange:
         else:
             if side != "SELL":
                 raise Rejected(-1013, "simulador: apenas vendas protegidas")
+            band = self.sell_bands.get(symbol)
+            if band and price is not None and type != "STOP_LOSS" and symbol in self.prices:
+                ref = sum(self.prices[symbol]) / 2
+                if D(price) < ref * D(band[0]) or D(price) > ref * D(band[1]):
+                    raise Rejected(-1013, "Filter failure: PERCENT_PRICE_BY_SIDE")
             if type == "LIMIT_MAKER" and symbol in self.prices and self.prices[symbol][0] >= D(price):
                 raise Rejected(-2010, "Order would immediately match and take.")
             if type in ("STOP_LOSS", "STOP_LOSS_LIMIT") and symbol in self.prices \

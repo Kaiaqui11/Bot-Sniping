@@ -307,7 +307,10 @@ class Runner:
         if not px:
             self.store.event("warn", "sinal_ignorado", f"{spec.nome}: sem preco atual")
             return None
-        ask = px[1]
+        # Referencia = preco medio do livro. O CostModel ja soma meio spread + deslizamento a ela
+        # (como no backtest, onde a referencia e a abertura). Usar o ask contava o meio spread duas
+        # vezes e reduzia a posicao sem motivo (auditoria 17/12/2026, achado B2).
+        ref = (px[0] + px[1]) / 2
         eq = self.update_limits()
         if self.entries_allowed():
             return None
@@ -319,7 +322,7 @@ class Runner:
         free_q, _ = self.executor.free_balance(quote)
         room = self.max_exposure * eq - self.exposure()
         cash = min(free_q, room, eq)
-        plan = plan_trade(eq, cash, ask, sig.stop_trigger, self.rules[spec.simbolo], self.cfg.custos,
+        plan = plan_trade(eq, cash, ref, sig.stop_trigger, self.rules[spec.simbolo], self.cfg.custos,
                           risk_pct=self.risk_pct, multiples=spec.alvos, max_exposure_pct=self.max_exposure,
                           max_cost_share=spec.piso_custo)
         if not plan.ok:

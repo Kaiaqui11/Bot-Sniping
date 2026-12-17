@@ -218,6 +218,24 @@ class Executor:
     def _stop_limit(self, symbol, stop: Decimal) -> Decimal:
         return self.rules[symbol].round_price_down(stop * (ONE - self.cfg.folga_stop_limite))
 
+    def _stop_type(self, sym: str, stop_limit: Decimal) -> str:
+        """Tipo do stop para esta protecao. Se o preco-limite do STOP_LOSS_LIMIT ficaria abaixo da
+        faixa do filtro PERCENT_PRICE_BY_SIDE (stop muito longe do preco atual), a Binance recusaria
+        a ordem e o robo cairia na acao de emergencia. Nesse caso usa STOP_LOSS (stop a mercado),
+        que nao tem preco-limite. Auditoria 17/12/2026, achado A1."""
+        if self.cfg.tipo_stop != "STOP_LOSS_LIMIT":
+            return self.cfg.tipo_stop
+        try:
+            bt = self.ex.book_ticker(sym)
+            ref = (D(bt["bidPrice"]) + D(bt["askPrice"])) / 2
+        except Exception:
+            return self.cfg.tipo_stop
+        if self.rules[sym].sell_price_errors(stop_limit, ref):
+            self._event("warn", "stop_a_mercado", f"{sym}: preco-limite {stop_limit} fora da faixa "
+                        f"PERCENT_PRICE_BY_SIDE (ref {ref}); usando STOP_LOSS (a mercado) nesta protecao")
+            return "STOP_LOSS"
+        return "STOP_LOSS_LIMIT"
+
     def protect(self, pos: Position) -> bool:
         sym = pos.simbolo
         base, _ = self._base_quote(sym)
@@ -236,7 +254,8 @@ class Executor:
         stop = D(pos.stop)
         stop_limit = self._stop_limit(sym, stop)
         target = D(pos.target) if pos.target is not None else None
-        errs = rules.check_order(qty, stop_limit if self.cfg.tipo_stop == "STOP_LOSS_LIMIT" else stop)
+        stop_type = self._stop_type(sym, stop_limit)
+        errs = rules.check_order(qty, stop_limit if stop_type == "STOP_LOSS_LIMIT" else stop)
         if target is not None:
             errs += rules.check_order(qty, target)
         if qty <= 0 or errs:
@@ -246,9 +265,10 @@ class Executor:
         for attempt in range(1, self.cfg.tentativas_protecao + 1):
             seq = pos.protection_seq + 1
             pos.protection_seq = seq
-            self.store.update_position(pos.id, protection_seq=seq, stop_limit=stop_limit, qty_protected=qty)
+            self.store.update_position(pos.id, protection_seq=seq, qty_protected=qty,
+                                       stop_limit=stop_limit if stop_type == "STOP_LOSS_LIMIT" else None)
             try:
-                ok = self._place_protection(pos, qty, stop, stop_limit, target, seq)
+                ok = self._place_protection(pos, qty, stop, stop_limit, target, seq, stop_type)
             except Unknown as e:
                 self._event("warn", "protecao_incerta", f"tentativa {attempt}: {e}", pos.id)
                 ok = False
@@ -265,8 +285,9 @@ class Executor:
             self.market_sell(self.store.position(pos.id), "emergencia_sem_protecao")
         return False
 
-    def _place_protection(self, pos, qty, stop, stop_limit, target, seq) -> bool:
+    def _place_protection(self, pos, qty, stop, stop_limit, target, seq, stop_type=None) -> bool:
         sym = pos.simbolo
+        stop_type = stop_type or self.cfg.tipo_stop
         if target is not None:
             lcid = self._cid(pos.id, "L", seq)
             below, above = self._cid(pos.id, "S", seq), self._cid(pos.id, "T", seq)
@@ -275,7 +296,7 @@ class Executor:
             self.store.intent_create(lcid, pos.id, "protect_oco", sym, params)
             try:
                 self.store.intent_update(lcid, "sent")
-                resp = self.ex.new_oco_sell(sym, qty, target, stop, stop_limit, self.cfg.tipo_stop,
+                resp = self.ex.new_oco_sell(sym, qty, target, stop, stop_limit, stop_type,
                                             lcid, above, below)
             except Rejected as e:
                 self.store.intent_update(lcid, "rejected", error=str(e))
@@ -293,8 +314,8 @@ class Executor:
         self.store.intent_create(cid, pos.id, "protect_stop", sym, params)
         try:
             self.store.intent_update(cid, "sent")
-            resp = self.ex.new_order(sym, "SELL", self.cfg.tipo_stop, qty,
-                                     price=stop_limit if self.cfg.tipo_stop == "STOP_LOSS_LIMIT" else None,
+            resp = self.ex.new_order(sym, "SELL", stop_type, qty,
+                                     price=stop_limit if stop_type == "STOP_LOSS_LIMIT" else None,
                                      stopPrice=stop, timeInForce="GTC", newClientOrderId=cid)
         except Rejected as e:
             self.store.intent_update(cid, "rejected", error=str(e))
@@ -463,11 +484,12 @@ class Executor:
             self.exit_now(self.store.position(pos.id), "saida_canal")
             return True
         stop_limit = self._stop_limit(sym, new_stop)
+        stop_type = self._stop_type(sym, stop_limit)
         seq = pos.protection_seq + 1
         cid = self._cid(pos.id, "S", seq)
         qty = D(pos.qty_protected)
-        new = {"side": "SELL", "type": self.cfg.tipo_stop, "quantity": qty, "stopPrice": new_stop,
-               "price": stop_limit if self.cfg.tipo_stop == "STOP_LOSS_LIMIT" else None,
+        new = {"side": "SELL", "type": stop_type, "quantity": qty, "stopPrice": new_stop,
+               "price": stop_limit if stop_type == "STOP_LOSS_LIMIT" else None,
                "timeInForce": "GTC", "newClientOrderId": cid}
         self.store.update_position(pos.id, protection_seq=seq)
         self.store.intent_create(cid, pos.id, "protect_stop", sym, {k: str(v) for k, v in new.items()}
@@ -492,7 +514,8 @@ class Executor:
             return False
         if new_o is not None and new_o["status"] in ACTIVE:
             self.store.intent_update(cid, "accepted", response=new_o)
-            self.store.update_position(pos.id, stop=new_stop, stop_limit=stop_limit, protection_id=cid)
+            self.store.update_position(pos.id, stop=new_stop, protection_id=cid,
+                                       stop_limit=stop_limit if stop_type == "STOP_LOSS_LIMIT" else None)
             self._event("info", "stop_subiu", f"{pos.variante}: stop {pos.stop} -> {new_stop}", pos.id)
             return True
         # Nova ordem nao existe: a antiga ainda vale? Se nao, protege de novo no novo nivel.
