@@ -378,6 +378,13 @@ powercfg /change standby-timeout-ac 0                                           
 .\.venv\Scripts\adabot.exe --config config-paper-tsmom.toml exportar-diario
 ```
 
+Segundo paper, ao lado do primeiro (rompimento diário com alvo de 2,5R, [`docs/paper/PAPER_D1_25R.md`](docs/paper/PAPER_D1_25R.md)):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\windows\registrar_tarefa.ps1 -Nome adabot-paper-25r -Config config-paper-d1-25r.toml -Saida saida-paper-25r.txt
+.\.venv\Scripts\adabot.exe --config config-paper-d1-25r.toml status
+```
+
 No Linux (VPS), use o mesmo `config-paper-tsmom.toml` no serviço da seção 10 (troque `config.toml` por ele no `ExecStart`).
 
 ## 10. Hospedagem no VPS, credenciais, alertas e backup

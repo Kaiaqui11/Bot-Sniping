@@ -1,19 +1,23 @@
-# Cria a tarefa "adabot-paper" no Agendador de Tarefas: sobe o paper quando voce entra no Windows,
+# Cria a tarefa (padrao "adabot-paper") no Agendador de Tarefas: sobe o paper quando voce entra no Windows,
 # sem janela, e reinicia se parar. Nao precisa de administrador.
-# Para remover: Unregister-ScheduledTask -TaskName adabot-paper -Confirm:$false
+# Para remover: Unregister-ScheduledTask -TaskName <nome> -Confirm:$false
+# Segundo paper (rompimento diario com alvo 2,5R):
+#   registrar_tarefa.ps1 -Nome adabot-paper-25r -Config config-paper-d1-25r.toml -Saida saida-paper-25r.txt
+param([string]$Nome = "adabot-paper", [string]$Config = "config-paper-tsmom.toml",
+      [string]$Saida = "saida-paper.txt")
 $ErrorActionPreference = "Stop"
 $script = Join-Path $PSScriptRoot "iniciar_paper.ps1"
 $acao = New-ScheduledTaskAction -Execute "powershell.exe" `
-    -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`""
+    -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`" -Config $Config -Saida $Saida"
 $gatilho = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
     -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName "adabot-paper" -Action $acao -Trigger $gatilho -Settings $ajustes `
-    -Description "Paper trading D1-TSMOM (sem ordens reais)" -Force | Out-Null
-Start-ScheduledTask -TaskName "adabot-paper"
+Register-ScheduledTask -TaskName $Nome -Action $acao -Trigger $gatilho -Settings $ajustes `
+    -Description "Paper trading $Config (sem ordens reais)" -Force | Out-Null
+Start-ScheduledTask -TaskName $Nome
 Write-Host "Tarefa criada e iniciada. Confira em 1 minuto com:"
-Write-Host "  .\.venv\Scripts\adabot.exe --config config-paper-tsmom.toml status"
+Write-Host "  .\.venv\Scripts\adabot.exe --config $Config status"
 Write-Host ""
 Write-Host "IMPORTANTE: o computador nao pode dormir. Desative a suspensao na tomada com:"
 Write-Host "  powercfg /change standby-timeout-ac 0"
