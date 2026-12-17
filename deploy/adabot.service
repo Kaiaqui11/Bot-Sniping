@@ -1,0 +1,25 @@
+# /etc/systemd/system/adabot.service
+# Sobe o robo no boot e reinicia sozinho se ele cair.
+[Unit]
+Description=adabot - robo de tendencia na Binance Spot
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=adabot
+WorkingDirectory=/opt/adabot
+# Chaves e URLs de alerta ficam neste arquivo (chmod 600), nunca no config.toml
+EnvironmentFile=/etc/adabot/adabot.env
+ExecStart=/opt/adabot/.venv/bin/adabot --config /opt/adabot/config.toml rodar
+Restart=always
+RestartSec=15
+# o robo trata SIGTERM como parada normal; as protecoes ficam na Binance
+KillSignal=SIGTERM
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

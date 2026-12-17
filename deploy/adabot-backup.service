@@ -1,0 +1,9 @@
+# /etc/systemd/system/adabot-backup.service
+[Unit]
+Description=Backup do banco do adabot
+
+[Service]
+Type=oneshot
+User=adabot
+WorkingDirectory=/opt/adabot
+ExecStart=/opt/adabot/.venv/bin/adabot --config /opt/adabot/config.toml backup --destino /opt/adabot/backups --manter 30
