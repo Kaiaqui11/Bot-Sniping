@@ -258,3 +258,27 @@ def test_lucro_e_a_soma_das_operacoes_residuo_vale_zero(usdt_rules):
                          {"ADAUSDT": usdt_rules}, CostModel())
     assert r.trades and r.dust_value > 0
     assert abs(r.final_equity - r.start_equity - sum(t.resultado for t in r.trades)) < D("0.000001")
+
+
+def test_disjuntor_no_backtest_mesma_regra_do_live(usdt_rules):
+    """Modelo 'nenhum' = sem disjuntor; com 1 perda ja bloqueia, entradas sao recusadas, as
+    recusadas viram operacoes-sombra e o patrimonio continua sendo a soma das operacoes reais."""
+    from adabot.risk_guard import GuardConfig
+    rows = synth_rows(3, 400, 0.5, drift=0.0002, vol=0.012)
+    h4, d1 = to_candles(rows["4h"]), to_candles(rows["1d"])
+    specs = [s for s in variantes_padrao() if s.intervalo in ("4h", "1d")]
+    args = (specs, {("ADAUSDT", "4h"): h4, ("ADAUSDT", "1d"): d1}, {"ADAUSDT": d1}, {"ADAUSDT": usdt_rules},
+            CostModel())
+    livre = bt.run_portfolio(*args)
+    nada = bt.run_portfolio(*args, guard=GuardConfig(modelo="nenhum"))
+    assert [t.resultado for t in livre.trades] == [t.resultado for t in nada.trades]
+    duro = bt.run_portfolio(*args, guard=GuardConfig(modelo="consecutivas", max_perdas=1,
+                                                     perda_diaria_max=None))
+    assert any(t.resultado < 0 for t in livre.trades)
+    assert duro.blocks and all(b["estado"] == "CONSECUTIVE_LOSS_LIMIT" for b in duro.blocks)
+    assert any("disjuntor" in w for _, _, w in duro.skipped)
+    assert any(s["tipo"] == "entrada_recusada" for s in duro.shadow)
+    assert abs(duro.final_equity - duro.start_equity - sum(t.resultado for t in duro.trades)) < D("0.000001")
+    # bloqueio nunca dispara no mesmo dia em que nao houve perda; saidas forcadas registradas
+    forc = [t for t in duro.trades if t.motivo_saida == "bloqueio_diario"]
+    assert len(forc) == sum(1 for s in duro.shadow if s["tipo"] == "saida_forcada")

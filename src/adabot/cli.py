@@ -245,7 +245,8 @@ def cmd_backtest(cfg, args):
     if pspecs:
         pk = {(s.simbolo, s.intervalo) for s in pspecs}
         from .engine.runner import PAPER_LIMITES
-        lim = dict(daily_loss=PAPER_LIMITES["perda_diaria_maxima"], max_drawdown_block=PAPER_LIMITES["queda_maxima"])
+        # Mesmos bloqueios do paper: disjuntor diario (risk_guard) + queda maxima a partir do pico.
+        lim = dict(guard=cfg.guard_config(), max_drawdown_block=PAPER_LIMITES["queda_maxima"])
         port = bt.run_portfolio(pspecs, {k: bars_u[k] for k in pk}, daily_u, rules, costs,
                                 cfg.patrimonio_inicial, cfg.risco_por_operacao, cfg.max_posicoes,
                                 cfg.exposicao_maxima, refine_u, "carteira", cfg.risco_aberto_maximo,
