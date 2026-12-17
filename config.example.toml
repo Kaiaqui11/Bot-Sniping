@@ -1,0 +1,26 @@
+# Copie para config.toml e ajuste. Nao coloque chaves de API aqui.
+
+[modo]
+modo = "paper"                # backtest | paper (padrao). O modo live sera ativado em etapa futura.
+
+[mercado]
+simbolo = "ADAUSDT"
+base_url = "https://api.binance.com"
+banco = "data/adabot.sqlite"
+fuso_relatorios = "America/Sao_Paulo"   # so para exibicao; internamente tudo e UTC
+
+[risco]                        # valores na moeda de cotacao (USDT)
+patrimonio_inicial = 1000      # ficticio
+risco_por_operacao = 0.0025    # 0,25% do patrimonio = 2,50 USDT com 1.000
+exposicao_maxima = 1.0         # fracao do patrimonio que uma posicao pode ocupar
+alvos_r = [2, 2.5]
+
+[custos]                       # ESTIMATIVAS: confira com a sua conta antes do modo live
+taxa_taker = 0.001             # 0,10% compra a mercado e stop
+taxa_maker = 0.001             # 0,10% venda limitada no alvo
+meio_spread = 0.0005           # 0,05%
+deslizamento_entrada = 0.0005  # 0,05% alem do spread
+deslizamento_stop = 0.0015     # 0,15% abaixo do disparo do stop
+
+[backtest]
+reserva_final = 0.2            # 20% finais do historico ficam intocados para validar a variante escolhida
