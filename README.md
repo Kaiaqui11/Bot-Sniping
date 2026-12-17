@@ -31,7 +31,7 @@ Os três modos são **backtest** (histórico), **paper** (dados reais e ordens s
 |---|---|
 | Regras do par via `exchangeInfo` (status, tipos de ordem, tick, passo, mínimos), suspensão automática se o par ficar indisponível | implementado e testado |
 | 9 variantes por par (catálogo pré-registrado), mesmas funções no backtest, paper e live | implementado e testado |
-| Backtest por variante e de carteira (patrimônio, caixa e risco compartilhados), deslizamento dobrado, sem as 5 melhores, blocos cronológicos, Sharpe deflacionado, reserva final intocada | implementado e testado; **executado com dados reais** (seção 7) |
+| Backtest por variante e de carteira (patrimônio, caixa e risco compartilhados), deslizamento dobrado, sem as 5 melhores, blocos cronológicos, Sharpe deflacionado, reserva final intocada | implementado e testado; **executado com dados reais de 6 pares (2021 a 2025), resultado na seção 7** |
 | Compra a mercado, proteção OCO (alvo + stop) ou só stop, stop que sobe, venda a mercado, cancelamento | implementado; testado na corretora simulada |
 | Resposta perdida, execução parcial, falha da proteção, reinício com posição aberta, alvo executado com o servidor desligado, stop atravessado, divergência de saldo, segunda instância | implementado; **14 testes de falha** verificam o estado final |
 | Paper trading com dados reais (laço completo, comandos, bloqueios, reinício) | implementado; testado com dados sintéticos. **Não rodou aqui com a Binance ao vivo** (o ambiente do Claude não acessa a API diretamente) |
@@ -217,7 +217,33 @@ Em **qualquer** bloqueio, as posições existentes continuam protegidas e acompa
 
 ## 7. Resultados do backtest com dados reais
 
-> Esta seção é preenchida pelo relatório gerado (`reports/relatorio_*.md`). Veja o resumo no pull request e o arquivo completo em `reports/`.
+Relatório completo: [`docs/backtest-2026-12-17.md`](docs/backtest-2026-12-17.md). Para refazer: `adabot importar-json` (ou `adabot baixar`) e `adabot backtest`.
+
+**Dados.** Velas oficiais da Binance (data.binance.vision, arquivos mensais com SHA256 conferido) de ADA, BTC, ETH, SOL, XRP e BNB contra USDT, de 01/01/2021 a 30/11/2026, em 1 dia, 4 h, 1 h e 5 min (os de 5 min só desfazem ambiguidades). Nenhuma lacuna em 1 dia e 4 h; 14 velas de 1 h faltam em 7 paradas da própria Binance (2021 e 2023). Regras de cada par (tick, passo, mínimo de 5 USDT) lidas do `exchangeInfo` em 17/12/2026.
+
+**Período usado:** 01/01/2021 a 24/09/2025. **Reserva intocada:** 25/09/2025 a 30/11/2026 (20% finais). A reserva só deve ser aberta uma vez, para a variante ou carteira que você escolher.
+
+**Premissas:** 1.000 USDT fictícios, 0,25% de risco (2,50 USDT) por operação, custos estimados (taxa 0,10% por lado, meio spread 0,05%, deslizamento 0,05% na entrada e 0,15% no stop).
+
+### O que os números mostram
+
+1. **Nenhuma variante é estatisticamente convincente.** O maior Sharpe deflacionado (que desconta termos testado 54 variantes) foi 0,76 (SOL-H1-2R). O nível que convence é 0,95. Ou seja: há sinais promissores, mas ainda não dá para afirmar que não são sorte.
+2. **Passaram nos três critérios pré-registrados** (≥ 30 operações, lucro com deslizamento dobrado e lucro sem as 5 melhores): BTC-H1-2R, ETH-H4-2.5R, ETH-H1-2R, BNB-H1-2R e cinco variantes de SOL (H4-2R, H4-2.5R, H4-CANAL, H1-CANAL, H1-2R). As de SOL dominam porque o SOL subiu cerca de 140 vezes no período, o que é um viés de amostra e não necessariamente uma vantagem repetível.
+3. **ADA, o par original, não passou em nenhuma variante.** Todas dependem das 5 melhores operações para ficar no lucro.
+4. **Frequência x custo, confirmado nos dados.** As saídas por canal em 1 h (as de maior frequência, cerca de 0,7 operação por semana por par) perderam dinheiro em BTC, ETH, XRP e BNB: os custos comeram a vantagem, como previsto por Bysik e Ślepaczuk (2026) e Sepp e Lucic (2026). Em 1 h e 4 h, **alvo fixo de 2R ou 2,5R foi melhor que saída por canal** na maioria dos pares. No diário, o canal e o momentum deixaram o lucro correr melhor, mas com poucas operações.
+5. **Carteira padrão (24 variantes, 6 pares):** 525 operações (2,1 por semana), acerto 32%, expectativa +0,16R por operação, lucro +201,66 USDT em 4,7 anos (cerca de 4% ao ano sobre 1.000), queda máxima 13,5% e 798 dias para recuperar. Com deslizamento dobrado: +100,09. **Sem as 5 melhores operações: −32,77.** Não passa.
+6. **Referências:** comprar e segurar rendeu muito mais em todos os pares (de +286% no BTC a +13.995% no SOL), mas com quedas de 71% a 96% no caminho. Ficar em USDT: 0%.
+
+### Dois erros encontrados ao rodar com dados reais (corrigidos)
+
+* **Resíduo contado como lucro.** A taxa de compra é cobrada na própria moeda. Depois dela, a quantidade quase nunca é múltiplo exato do passo do par, e a sobra (resíduo) não pode ser vendida. O backtest somava esse resíduo ao patrimônio pelo preço do dia, o que criava uma posição comprada escondida que se valorizava com o mercado. A primeira rodada mostrava a carteira com +475 USDT, e +274 disso era resíduo valorizado. Agora o resíduo vale zero, como no modo live, e o lucro é exatamente a soma das operações (há teste para isso).
+* **Divisão por zero** quando a compra mínima, depois da taxa, ficava abaixo de 1 passo. Agora a operação é recusada com o motivo.
+
+**Achado prático:** em BTC e BNB, com posições pequenas, o resíduo custa até 0,3R por operação (no fim, 262 USDT de resíduo acumulado ao preço final). **Pagar as taxas em BNB** (opção da conta Binance) elimina o resíduo nos outros pares e dá 25% de desconto na taxa. O código já contabiliza comissão cobrada em outro ativo, mas o backtest ainda não simula essa opção. É uma decisão sua de configuração da conta.
+
+### O que isso significa para ligar o modo real
+
+Ainda não há base para ligar o live. O próximo passo recomendado é escolher **uma** candidata (por exemplo SOL-H1-2R ou ETH-H4-2.5R, ou uma carteira só com as que passaram), abrir a reserva final uma única vez para ela e, se aguentar, rodar algumas semanas de paper no VPS.
 
 ---
 
@@ -258,7 +284,7 @@ cp config.example.toml config.toml
 ### Testar
 
 ```bash
-pytest -q                     # 47 testes, sem internet (inclui os cenarios de falha)
+pytest -q                     # 48 testes, sem internet (inclui os cenarios de falha)
 ```
 
 ### Dados e backtest
