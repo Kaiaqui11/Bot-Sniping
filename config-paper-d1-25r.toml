@@ -1,8 +1,9 @@
-# TERCEIRO paper, separado dos papers do D1-TSMOM: rompimento diario com alvo fixo de 2,5R. REGRAS CONGELADAS.
-# Aprovado pelo usuario em 17/12/2026. Hipotese: no historico (1.047 rompimentos diarios, 11 moedas,
-# docs/auditoria/STATISTICAL_VALIDATION.md secao 8) o alvo de 2,5R deu +0,39R por operacao, mas a
-# entrada por rompimento NAO se distinguiu de entradas aleatorias (p = 0,20). Ver docs/paper/PAPER_D1_25R.md.
-# Banco, log e prefixo de ordens (pt3) proprios: nao interfere nos papers do D1-TSMOM.
+# TERCEIRO paper: rompimento diario (maxima de 20 dias, stop na minima de 10 dias) com alvo fixo de 2,5R.
+# REGRAS CONGELADAS. Aprovado pelo usuario em 17/12/2026. Hipotese: alvo 2,5R deu +0,39R por operacao no
+# historico (docs/auditoria/STATISTICAL_VALIDATION.md secao 8), mas a entrada por rompimento nao superou
+# entradas aleatorias (p = 0,20).
+# Banco, log, trava e prefixo de ordens proprios: nao interfere nos outros papers.
+# Sem chaves de API: so dados publicos da Binance e uma corretora simulada.
 
 [modo]
 modo = "paper"

@@ -74,7 +74,23 @@ def test_catalogo_pre_registrado():
     assert len(vs) == 9 and all(v.simbolo == "BTCUSDT" for v in vs)
     saidas = {v.nome.split("-", 1)[1]: v.saida for v in vs}
     assert saidas["D1-2R"] == "alvo" and saidas["D1-CANAL"] == "canal" and saidas["D1-TSMOM"] == "sinal"
-    assert len(catalogo(("ADAUSDT", "BTCUSDT", "ETHUSDT"))) == 27
+    assert len(catalogo(("ADAUSDT", "BTCUSDT", "ETHUSDT"))) == 30   # 9 originais + 1 hipotese por par
+
+
+def test_hipotese_tsmom_alvo_2_5r():
+    base, h = catalogo()["ADA-D1-TSMOM"], catalogo()["ADA-D1-TSMOM-2.5R"]
+    assert h.saida == "alvo" and h.alvos == (D("2.5"),)
+    # entrada e stop identicos ao D1-TSMOM: mesmo sinal nos mesmos candles
+    closes = [1.0] * 30 + [0.9] * 29 + [1.05]
+    bars = [mk(i, str(c), str(c * 1.01), str(c * 0.99), str(c), step=86_400_000) for i, c in enumerate(closes)]
+    sb, sh = entry_signal(base, bars, bars, TICK), entry_signal(h, bars, bars, TICK)
+    assert sb is not None and sh is not None and sb.stop_trigger == sh.stop_trigger
+    # sem saida por sinal: so alvo ou stop
+    falling = bars + [mk(60 + i, "0.8", "0.8", "0.8", "0.8", step=86_400_000) for i in range(3)]
+    assert not signal_exit(h, falling)
+    # fora do padrao do paper (que liga so -D1-CANAL e -D1-TSMOM)
+    from adabot.config import PAPER_PADRAO_SUFIXOS
+    assert not h.nome.endswith(PAPER_PADRAO_SUFIXOS)
 
 
 def _scenario(after):

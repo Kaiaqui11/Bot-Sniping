@@ -1,8 +1,10 @@
 # Cria a tarefa (padrao "adabot-paper") no Agendador de Tarefas: sobe o paper quando voce entra no Windows,
 # sem janela, e reinicia se parar. Nao precisa de administrador.
 # Para remover: Unregister-ScheduledTask -TaskName <nome> -Confirm:$false
-# Segundo paper (rompimento diario com alvo 2,5R):
-#   registrar_tarefa.ps1 -Nome adabot-paper-25r -Config config-paper-d1-25r.toml -Saida saida-paper-25r.txt
+# Segundo paper (entrada D1-TSMOM com alvo fixo de 2,5R):
+#   registrar_tarefa.ps1 -Nome adabot-paper-tsmom-25r -Config config-paper-tsmom-25r.toml -Saida saida-paper-tsmom-25r.txt
+# Terceiro paper (rompimento diario com alvo de 2,5R):
+#   registrar_tarefa.ps1 -Nome adabot-paper-d1-25r -Config config-paper-d1-25r.toml -Saida saida-paper-d1-25r.txt
 param([string]$Nome = "adabot-paper", [string]$Config = "config-paper-tsmom.toml",
       [string]$Saida = "saida-paper.txt")
 $ErrorActionPreference = "Stop"
@@ -16,7 +18,7 @@ $ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoin
 Register-ScheduledTask -TaskName $Nome -Action $acao -Trigger $gatilho -Settings $ajustes `
     -Description "Paper trading $Config (sem ordens reais)" -Force | Out-Null
 Start-ScheduledTask -TaskName $Nome
-Write-Host "Tarefa criada e iniciada. Confira em 1 minuto com:"
+Write-Host "Tarefa $Nome criada e iniciada. Confira em 1 minuto com:"
 Write-Host "  .\.venv\Scripts\adabot.exe --config $Config status"
 Write-Host ""
 Write-Host "IMPORTANTE: o computador nao pode dormir. Desative a suspensao na tomada com:"

@@ -334,3 +334,21 @@ def test_stop_perto_continua_stop_limitado_com_filtro(env, rules):
     assert pos.protected == 1
     legs = [o for o in sim.orders.values() if o["side"] == "SELL" and o["status"] == "NEW"]
     assert {o["type"] for o in legs} == {"STOP_LOSS_LIMIT", "LIMIT_MAKER"}
+
+
+# --------------------------------------------------------------------------- paper 2
+def test_tsmom_alvo_2_5r_instala_oco_e_fecha_no_alvo(env, rules):
+    """Hipotese do paper 2 (ADA-D1-TSMOM-2.5R): protecao OCO com alvo 2,5R liquido."""
+    sim, make, alerts = env
+    spec = CAT["ADA-D1-TSMOM-2.5R"]
+    ex = make()
+    pos = ex.open_position(spec, _signal(), _plan(spec, rules))
+    assert pos.status == "open" and pos.protected == 1
+    assert {o["type"] for o in open_orders(sim)} == {"STOP_LOSS_LIMIT", "LIMIT_MAKER"}
+    sim.set_price(SYM, pos.target + D("0.0010"), pos.target + D("0.0011"))
+    ex2 = make()
+    assert ex2.reconcile() == []
+    pos2 = ex2.store.position(pos.id)
+    assert pos2.status == "closed" and pos2.exit_reason == "alvo"
+    assert pos2.pnl >= D("2.5") * pos2.planned_r * D("0.99")
+    assert open_orders(sim) == [] and len(buys(sim)) == 1 and len(sells_filled(sim)) == 1
