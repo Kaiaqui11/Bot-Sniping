@@ -181,9 +181,11 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
         e = cash
         for sl in sleeves:
             if sl.pos:
-                e += sl.pos.plan.qty_net * last_px.get(sl.spec.simbolo, sl.pos.plan.entry_ref)
-        for sym, q in dust.items():
-            e += q * last_px.get(sym, ZERO)
+                # valor de liquidacao: so a parte vendavel, ja descontada a taxa de venda
+                e += (sl.pos.plan.qty_sell * last_px.get(sl.spec.simbolo, sl.pos.plan.entry_ref)
+                      * (ONE - costs.taker_fee))
+        # Residuo abaixo do stepSize vale ZERO no patrimonio (igual ao modo live). Somar o residuo
+        # ao preco atual criaria uma posicao comprada escondida que se valoriza com o mercado.
         return e
 
     def open_risk_now() -> Decimal:
@@ -429,6 +431,7 @@ def summarize(res: Result) -> dict:
         "stops_com_gap": sum(1 for t in res.trades if t.motivo_saida == "stop_gap"),
         "perdas_maiores_que_1r": sum(1 for t in closed if t.resultado_r < -1),
         "sinais_pulados": len(res.skipped),
+        "residuo_valor_fim": res.dust_value,
         "top5_soma": sum(top5, ZERO),
         "lucro_sem_top5": net - sum(top5, ZERO),
         "sharpe_anual": D(str(round(sr * math.sqrt(365), 4))),

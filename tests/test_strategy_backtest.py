@@ -184,3 +184,14 @@ def test_csv(tmp_path, usdt_rules):
     lines = p.read_text(encoding="utf-8").splitlines()
     assert lines[0].startswith("grupo;variante;simbolo;sinal_utc")
     assert len(lines) == 2
+
+
+def test_lucro_e_a_soma_das_operacoes_residuo_vale_zero(usdt_rules):
+    """O residuo abaixo do stepSize nao pode virar uma posicao comprada escondida no patrimonio."""
+    rows = synth_rows(5, 400, 0.5, drift=0.001)
+    h4, d1 = to_candles(rows["4h"]), to_candles(rows["1d"])
+    specs = [s for s in variantes_padrao() if s.intervalo in ("4h", "1d")]
+    r = bt.run_portfolio(specs, {("ADAUSDT", "4h"): h4, ("ADAUSDT", "1d"): d1}, {"ADAUSDT": d1},
+                         {"ADAUSDT": usdt_rules}, CostModel())
+    assert r.trades and r.dust_value > 0
+    assert abs(r.final_equity - r.start_equity - sum(t.resultado for t in r.trades)) < D("0.000001")

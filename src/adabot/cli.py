@@ -297,6 +297,8 @@ def cmd_backtest(cfg, args):
             P(f"* {h}: {_f(s1[k], p)}")
         P(f"* lucro com deslizamento dobrado: {_f(s2['lucro_liquido'])}")
         P(f"* sinais pulados por limite/inviabilidade: {s1['sinais_pulados']}")
+        P(f"* residuo abaixo do passo acumulado (fora do lucro, avaliado em zero): "
+          f"{_f(s1['residuo_valor_fim'])} USDT ao preco final")
     P("")
     P("## Referencias no mesmo periodo")
     for sym in sorted(daily_u):

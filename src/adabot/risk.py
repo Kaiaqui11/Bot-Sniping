@@ -160,6 +160,11 @@ def plan_trade(equity, cash, entry_ref, stop_trigger, rules: SymbolRules, costs:
             "orcamento de risco insuficiente para comprar 1 passo de quantidade "
             f"({rules.step_size} {rules.base_asset})")
         return plan
+    if qty_sell <= 0:
+        plan.reasons.append(
+            f"quantidade liquida {qty_net} {rules.base_asset} fica abaixo de 1 passo "
+            f"({rules.step_size}) depois da taxa: nada para vender")
+        return plan
     plan.reasons += [f"compra: {e}" for e in rules.check_order(q, entry_ref, market=True)]
     stop_limit = rules.round_price_down(plan.stop_fill)
     stop_errs = rules.check_order(qty_sell, stop_limit)
