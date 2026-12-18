@@ -22,7 +22,7 @@ O número de operações não foi o problema: a maioria chegou a 3 ou 4 por dia,
 | SC-ROMP-1m | Candle de 1 min fecha acima da máxima dos 20 anteriores, com tendência de 28 dias positiva. Compra a mercado. Stop 1 tick abaixo da mínima dos 5 anteriores. Alvo 1R ou 1,5R; vende depois de 60 min. |
 | SC-ROMP-5m | Igual, com candles de 5 min: máxima dos 12 anteriores (1 hora), stop na mínima dos 3 anteriores, prazo de 4 h. |
 | SC-REV-1m | Queda dos últimos 5 min maior que 3 desvios-padrão do normal das 24 h anteriores, com tendência de alta. Ordem **limitada** no fechamento, válida por 5 min (sem spread nem deslizamento na compra). Stop 2 desvios abaixo. Alvo 1R ou 1,5R; prazo de 60 min. |
-| SC-REV-5m | Queda dos últimos 30 min maior que 3 desvios das 7 dias anteriores; ordem limitada válida por 15 min; prazo de 4 h. |
+| SC-REV-5m | Queda dos últimos 30 min maior que 3 desvios dos 7 dias anteriores; ordem limitada válida por 15 min; prazo de 4 h. |
 
 Limitações: sem livro de ofertas, a ordem limitada só conta como executada se o preço passar abaixo dela (tocar
 não basta). Stop e alvo no mesmo minuto contam como stop (aconteceu em no máximo 6 operações por variante).
