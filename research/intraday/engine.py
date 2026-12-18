@@ -99,11 +99,12 @@ def rolling_min_prev(x, n):
 
 # ---------------------------------------------------------------- simulacao de UMA operacao
 def simulate(mk: Market, entry_min: int, entry_ref: float, stop: float, k_target, max_hold: int,
-             cost: dict, entry_is_stop_order: bool = False):
+             cost: dict, entry_is_stop_order: bool = False, maker: bool = False):
     """Segue a operacao em candles de 1 minuto. Retorna dict ou None se inviavel.
     Resultado em R (1R = perda no stop com custos) e componentes por unidade."""
     f, hs, se, ss = cost["f"], cost["hs"], cost["se"], cost["ss"]
-    pe = entry_ref * (1 + hs + se)
+    # entrada por ordem limitada (maker): paga o proprio preco, sem spread nem deslizamento
+    pe = entry_ref if maker else entry_ref * (1 + hs + se)
     sf = stop * (1 - ss)
     L = pe * (1 + f) - sf * (1 - f)
     if stop <= 0 or stop >= entry_ref or L <= 0:
@@ -187,7 +188,7 @@ def portfolio(cands, mkts, cost_name="projeto", equity0=1000.0, risk=0.0025, max
             skipped["disjuntor"] += 1
             continue
         mk = mkts[c["sym"]]
-        chk = simulate(mk, t, c["entry_ref"], c["stop"], c["k"], c["max_hold"], base)
+        chk = simulate(mk, t, c["entry_ref"], c["stop"], c["k"], c["max_hold"], base, maker=c.get("maker", False))
         if chk is None:
             skipped["inviavel"] += 1
             continue
@@ -195,7 +196,7 @@ def portfolio(cands, mkts, cost_name="projeto", equity0=1000.0, risk=0.0025, max
             skipped["custo"] += 1
             continue
         res = chk if cost_name == "projeto" else simulate(mk, t, c["entry_ref"], c["stop"], c["k"],
-                                                         c["max_hold"], cost)
+                                                         c["max_hold"], cost, maker=c.get("maker", False))
         budget = eq * risk
         open_risk = sum(o[3] for o in open_)
         if open_risk + budget > eq * max_open_risk + 1e-9:
