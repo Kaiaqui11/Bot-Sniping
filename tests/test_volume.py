@@ -83,3 +83,15 @@ def _rules():
     from adabot.market_rules import parse_symbol_rules
     from conftest import FIX
     return parse_symbol_rules(json.loads((FIX / "exchangeinfo_SINTETICO_ADAUSDT.json").read_text()), "ADAUSDT")
+
+
+def test_impressao_dos_papers_em_andamento_nao_muda():
+    """Os campos novos nao podem reiniciar o teste limpo dos papers que ja rodam no PC."""
+    from pathlib import Path
+    from adabot import config
+    raiz = Path(__file__).resolve().parents[1]
+    esperado = {"config-paper-tsmom.toml": "ba383aa599cd6770",
+                "config-paper-tsmom-25r.toml": "b775e197a37ec983",
+                "config-paper-d1-25r.toml": "2804dbae5f4d228b"}
+    for nome, imp in esperado.items():
+        assert config.load(raiz / nome).impressao_regras() == imp, nome

@@ -46,7 +46,7 @@ Pontos contra, registrados antes de comecar:
 ## Datas
 
 - Inicio do teste limpo: preenchido pelo robo na primeira execucao (`adabot --config config-paper-vol4h.toml status`).
-  Impressao das regras esperada: `fee570f392e46009`. Tarefa do Windows: `adabot-paper-vol4h`.
+  Impressao das regras esperada: `b235541f76611a3f`. Tarefa do Windows: `adabot-paper-vol4h`.
 - Revisao parcial: 3 meses depois do inicio. Revisao final: 6 meses.
 
 ## Criterio (definido antes de ver resultados)
