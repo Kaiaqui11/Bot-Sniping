@@ -19,6 +19,10 @@ FCOSTS = {
     "fut_conservador": dict(ft=0.00045, fm=0.00018, hs=0.0002, se=0.0002, ss=0.0008, fund=True),
     "fut_realista": dict(ft=0.00045, fm=0.00018, hs=0.00005, se=0.0001, ss=0.0003, fund=True),
     "fut_sem_taxa": dict(ft=0.0, fm=0.0, hs=0.0, se=0.0, ss=0.0, fund=False),
+    # Spot no mesmo formato (taxa em BNB 0,075% nos dois lados; custos do projeto), para as regras de swing
+    "spot_projeto": dict(ft=0.00075, fm=0.00075, hs=0.0005, se=0.0005, ss=0.0015, fund=False),
+    "spot_realista": dict(ft=0.00075, fm=0.00075, hs=0.0001, se=0.0002, ss=0.0005, fund=False),
+    "spot_sem_custo": dict(ft=0.0, fm=0.0, hs=0.0, se=0.0, ss=0.0, fund=False),
 }
 FUND = {}
 
@@ -59,7 +63,14 @@ def sim_fut(mk, c, cost):
         tgt = None
     end = min(t0 + c["max_hold"], mk.n)
     lo, hi, op = mk.l[t0:end], mk.h[t0:end], mk.o[t0:end]
-    if side > 0:
+    if c.get("trail") and side > 0:
+        # stop movel: sobe para (maior maxima ja vista - distancia fixa); usa so minutos anteriores; nunca desce
+        mx = np.maximum.accumulate(hi)
+        st = np.maximum(stop, np.concatenate([[stop], mx[:-1] - c["trail"]]))
+        hs_ = np.flatnonzero(lo <= st); ht = np.flatnonzero(hi > tgt) if tgt else []
+        if len(hs_):
+            stop = st[hs_[0]]
+    elif side > 0:
         hs_ = np.flatnonzero(lo <= stop); ht = np.flatnonzero(hi > tgt) if tgt else []
     else:
         hs_ = np.flatnonzero(hi >= stop); ht = np.flatnonzero(lo < tgt) if tgt else []
