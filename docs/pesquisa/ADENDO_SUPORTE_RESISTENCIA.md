@@ -50,7 +50,7 @@ hipótese do stop curto. Elas também perderam nos dois períodos.
 
 ## Conclusão
 
-Somando as três rodadas de hoje (34 variantes intradiárias, 8 de scalping e 6 de suporte/resistência), nenhuma
+Somando as três rodadas de hoje (23 variantes intradiárias com stops de 1x a 3x, 8 de scalping e 6 de suporte/resistência), nenhuma
 regra de prazo curto teve vantagem consistente nesses 6 pares, nem antes dos custos. Continuar testando regras de
 scalping aumenta a chance de achar uma que pareça boa só por sorte. Recomendação: parar a busca no intradiário e
 manter os papers diários.
