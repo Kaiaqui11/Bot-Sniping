@@ -12,6 +12,12 @@ Modelo de execucao (documentado no README):
   * STOP_LOSS SELL (stop a mercado): dispara e executa no bid.
   * LIMIT_MAKER SELL: executa no proprio preco quando bid > price; taxa maker.
   * OCO: quando uma perna executa, a outra expira (como na Binance).
+  * fee_asset="BNB" (taxa paga em BNB): a comissao sai em BNB, convertida pelo preco medio do
+    BNBUSDT, e nada e descontado da moeda comprada nem da recebida. O BNB gasto fica em
+    `fee_spent` (um saldo de BNB separado, como a reserva de BNB que a conta real precisa ter),
+    para nao misturar com uma posicao do robo em BNB. A contabilidade do robo converte essa
+    comissao para USDT e a desconta do resultado. Na compra do proprio BNBUSDT a Binance tira a
+    taxa do BNB recebido; o simulador faz o mesmo.
 """
 from __future__ import annotations
 
@@ -25,11 +31,14 @@ from .base import NoSuchOrder, Rejected, Unknown
 
 class SimExchange:
     def __init__(self, balances: dict | None = None, taker_fee=D("0.001"), maker_fee=D("0.001"),
-                 slippage=D("0.0005"), clock=None, base_assets: dict | None = None):
+                 slippage=D("0.0005"), clock=None, base_assets: dict | None = None,
+                 fee_asset: str | None = None):
         self.balances: dict[str, list[Decimal]] = {a: [D(v), ZERO] for a, v in (balances or {}).items()}
         self.taker_fee, self.maker_fee, self.slippage = D(taker_fee), D(maker_fee), D(slippage)
         self.clock = clock or (lambda: int(time.time() * 1000))
         self.base_assets = base_assets or {}   # simbolo -> (base, quote)
+        self.fee_asset = fee_asset              # None = taxa na moeda recebida; "BNB" = taxa em BNB
+        self.fee_spent = ZERO                   # BNB gasto em taxas (reserva separada)
         self.prices: dict[str, tuple[Decimal, Decimal]] = {}
         self.orders: dict[str, dict] = {}       # clientOrderId -> ordem
         self.lists: dict[str, dict] = {}        # listClientOrderId -> lista
@@ -163,7 +172,22 @@ class SimExchange:
             return
         base, quote = self._pair(o["symbol"])
         quote_qty = qty * px
-        if o["side"] == "BUY":
+        fee_px = self._fee_asset_price(quote) if self.fee_asset and base != self.fee_asset else None
+        if fee_px is not None:
+            fee = quote_qty * fee_rate / fee_px
+            self.fee_spent += fee
+            fee_asset = self.fee_asset
+            if o["side"] == "BUY":
+                self._bal(quote)[0] -= quote_qty
+                self._bal(base)[0] += qty
+            else:
+                locked = o.get("_locked", ZERO)
+                take_locked = min(locked, qty)
+                self._bal(base)[1] -= take_locked
+                self._bal(base)[0] -= qty - take_locked
+                o["_locked"] = locked - take_locked
+                self._bal(quote)[0] += quote_qty
+        elif o["side"] == "BUY":
             fee = qty * fee_rate
             self._bal(quote)[0] -= quote_qty
             self._bal(base)[0] += qty - fee
@@ -188,6 +212,13 @@ class SimExchange:
                             "qty": f"{qty}", "quoteQty": f"{quote_qty}", "commission": f"{fee}",
                             "commissionAsset": fee_asset, "isBuyer": o["side"] == "BUY",
                             "time": self.clock()})
+
+    def _fee_asset_price(self, quote: str) -> Decimal | None:
+        """Preco medio do ativo da taxa (ex.: BNBUSDT). Sem preco conhecido, volta ao modo padrao."""
+        p = self.prices.get(f"{self.fee_asset}{quote}")
+        if not p:
+            return None
+        return (p[0] + p[1]) / 2
 
     def _release(self, o: dict):
         base, _ = self._pair(o["symbol"])
@@ -331,7 +362,8 @@ class SimExchange:
                 return {"__d": str(x)}
             raise TypeError(type(x))
         return json.dumps({"balances": self.balances, "orders": self.orders, "lists": self.lists,
-                           "trades": self.trades, "next_id": self.next_id}, default=enc)
+                           "trades": self.trades, "next_id": self.next_id, "fee_spent": self.fee_spent},
+                          default=enc)
 
     def loads(self, s: str):
         def dec(o):
@@ -340,3 +372,4 @@ class SimExchange:
         self.balances = {k: [D(v[0]), D(v[1])] for k, v in st["balances"].items()}
         self.orders, self.lists, self.trades = st["orders"], st["lists"], st["trades"]
         self.next_id = st["next_id"]
+        self.fee_spent = D(st.get("fee_spent", "0"))

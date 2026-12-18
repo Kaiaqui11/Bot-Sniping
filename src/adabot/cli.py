@@ -404,7 +404,8 @@ def _make_exchange(cfg):
     from .exchange.sim import SimExchange
     if cfg.modo == "paper":
         return SimExchange({"USDT": cfg.patrimonio_inicial}, taker_fee=cfg.custos.taker_fee,
-                           maker_fee=cfg.custos.maker_fee, slippage=cfg.custos.entry_slippage)
+                           maker_fee=cfg.custos.maker_fee, slippage=cfg.custos.entry_slippage,
+                           fee_asset="BNB" if cfg.custos.fee_in_bnb else None)
     if cfg.modo == "testnet":
         return BinanceExchange(os.environ.get("BINANCE_TESTNET_API_KEY", ""),
                                os.environ.get("BINANCE_TESTNET_API_SECRET", ""), TESTNET_URL)
@@ -450,6 +451,8 @@ def cmd_status(cfg, args):
     print(f"Modo do config: {cfg.modo}   banco: {cfg.banco}")
     print("Ultimo sinal de vida: " + (f"{age:.0f} s atras" if age is not None else "nunca")
           + ("  (ATENCAO: o robo parece parado)" if age is None or age > 120 else ""))
+    if st.get("regras_impressao"):
+        print(f"Regras congeladas: {st.get('regras_impressao')}   teste limpo desde: {st.get('regras_inicio_utc')}")
     print(f"Entradas: {'PAUSADAS' if st.get('pausado') == '1' else 'liberadas'}")
     for k, v in st.blocks().items():
         print(f"  bloqueio {k}: {v}")

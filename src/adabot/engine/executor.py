@@ -197,8 +197,11 @@ class Executor:
         else:  # estimativa conservadora: taxa taker em ADA
             fees = {base: executed * D("0.001")}
             net = executed - fees[base]
-        spend = D(order.get("cummulativeQuoteQty", "0"))
-        avg = spend / executed
+        gross = D(order.get("cummulativeQuoteQty", "0"))
+        avg = gross / executed
+        # Taxa paga fora da moeda comprada (ex.: BNB) entra no custo da posicao, convertida em USDT.
+        outside = {k: v for k, v in fees.items() if k != base}
+        spend = gross + (self._fees_in_quote(sym, outside, avg) if outside else ZERO)
         sellable = rules.round_qty_down(net)
         dust = net - sellable
         partial = executed < D(order.get("origQty", executed))

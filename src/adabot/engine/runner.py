@@ -86,8 +86,24 @@ class Runner:
         for aviso in self.cfg.avisos_de_risco():
             self.store.event("warn", "limites_incompativeis", aviso)
             self.alert("warn", f"limites incompativeis: {aviso}")
+        self._registrar_regras()
         self.executor.reconcile()
         self._persist_sim()
+
+    def _registrar_regras(self):
+        """Regras congeladas: guarda a impressao digital das regras e a data de inicio do teste.
+        Se as regras mudarem, o teste limpo recomeca (a data antiga fica no historico de eventos)."""
+        imp = self.cfg.impressao_regras()
+        antes = self.store.get("regras_impressao")
+        if antes != imp:
+            if antes:
+                self.store.event("warn", "regras_mudaram", f"regras mudaram ({antes} -> {imp}); teste limpo "
+                                 f"iniciado em {self.store.get('regras_inicio_utc')} foi encerrado")
+                self.alert("warn", "as regras do robo mudaram: a contagem do teste limpo recomecou")
+            inicio = datetime.fromtimestamp(self.clock() / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            self.store.set("regras_impressao", imp)
+            self.store.set("regras_inicio_utc", inicio)
+            self.store.event("info", "regras_congeladas", f"regras {imp} congeladas; teste limpo desde {inicio}")
 
     def refresh_rules(self):
         for sym in self.symbols:
@@ -400,6 +416,8 @@ class Runner:
     # ------------------------------------------------------------ dados
     def update_prices(self):
         syms = set(self.symbols) | {p.simbolo for p in self.store.open_positions(self.cfg.modo)}
+        if self.cfg.custos.fee_in_bnb:   # preco do BNB para converter as taxas pagas em BNB
+            syms |= {f"BNB{q}" for q in {self._quote(s) for s in syms} if q != "BNB"}
         for sym in syms:
             try:
                 bt = self.public.book_ticker(sym)
@@ -409,6 +427,13 @@ class Runner:
                     self.ex.set_price(sym, bid, ask)
             except Exception as e:
                 self.store.event("warn", "livro_indisponivel", f"{sym}: {e}")
+
+    @staticmethod
+    def _quote(symbol: str) -> str:
+        for q in ("USDT", "BRL", "FDUSD", "USDC", "BTC"):
+            if symbol.endswith(q):
+                return q
+        return "USDT"
 
     def sync_candles(self) -> list[tuple[str, str]]:
         """Baixa candles fechados novos. Retorna os (simbolo, intervalo) que ganharam candle."""

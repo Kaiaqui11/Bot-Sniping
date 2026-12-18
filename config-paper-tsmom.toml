@@ -1,0 +1,54 @@
+# Paper trading do momentum diario de 28 dias (D1-TSMOM). REGRAS CONGELADAS.
+# Aprovado pelo usuario em 17/12/2026: so D1-TSMOM, taxas simuladas em BNB (25% de desconto),
+# risco 0,25%, duracao de 3 a 6 meses. Nao altere este arquivo durante o teste: qualquer mudanca
+# reinicia a contagem do teste limpo (ver docs/paper/PAPER_TSMOM.md).
+# Sem chaves de API: o paper usa so dados publicos da Binance e uma corretora simulada.
+
+[modo]
+modo = "paper"
+
+[mercado]
+simbolos = ["ADAUSDT", "BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT"]
+base_url = "https://api.binance.com"
+banco = "data/paper-tsmom.sqlite"
+fuso_relatorios = "America/Sao_Paulo"
+
+[risco]
+patrimonio_inicial = 1000        # USDT ficticios
+risco_por_operacao = 0.0025      # 0,25% = 2,50 USDT
+exposicao_maxima = 1.0
+risco_aberto_maximo = 0.01
+max_posicoes = 6
+modelo_bloqueio = "consecutivas" # 3 perdas seguidas bloqueiam NOVAS entradas no dia UTC
+max_perdas = 3
+perda_diaria_maxima = 0.02
+folga_gap_orcamento = 0.10
+fechar_posicoes_no_bloqueio = false  # nao encerra posicoes: a saida fica so com as regras da estrategia
+reducao_progressiva = false
+
+[estrategia]
+variantes = ["ADA-D1-TSMOM", "BTC-D1-TSMOM", "ETH-D1-TSMOM", "SOL-D1-TSMOM", "XRP-D1-TSMOM", "BNB-D1-TSMOM"]
+
+[custos]
+taxa_em_bnb = true               # comissao paga em BNB: nada sai da moeda comprada (sem residuo)
+desconto_bnb = 0.25              # desconto da Binance para taxa Spot paga em BNB
+taxa_taker = 0.001               # taxa CHEIA; com o desconto vira 0,075%
+taxa_maker = 0.001
+meio_spread = 0.0005
+deslizamento_entrada = 0.0005
+deslizamento_stop = 0.0015
+
+[execucao]
+tipo_stop = "STOP_LOSS_LIMIT"
+folga_stop_limite = 0.01
+tentativas_protecao = 3
+acao_emergencia = "vender_a_mercado"
+intervalo_loop_s = 15
+prefixo = "pt1"
+atraso_max_dados_s = 300
+heartbeat_s = 300
+
+[logs]
+arquivo = "logs/paper-tsmom.log"
+max_mb = 10
+copias = 10
