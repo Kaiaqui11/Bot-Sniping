@@ -447,7 +447,9 @@ class Runner:
             last = row[0]
             if last is not None and last + 2 * step > now:
                 continue   # ainda nao fechou candle novo
-            start = (last if last is not None else now - 120 * step)
+            hist = max([120] + [sp.historico_necessario + 10 for sp in self.specs
+                                 if (sp.simbolo, sp.intervalo) == (sym, iv)])
+            start = (last if last is not None else now - hist * step)
             try:
                 r = download(self.con, self.public, sym, iv, start - (start % step))
             except Exception as e:
@@ -502,6 +504,12 @@ class Runner:
             if pos and pos.status != "open":
                 continue   # entrada ou saida em andamento: uma posicao por variante
             if pos:
+                # prazo maximo primeiro: se a posicao vai sair, nao adianta mexer no stop antes
+                if spec.prazo_max_candles and pos.opened_ms:
+                    inicio = pos.opened_ms - pos.opened_ms % step   # candle em que a compra aconteceu
+                    if sum(1 for b in bars if b.open_time >= inicio) >= spec.prazo_max_candles:
+                        self.executor.exit_now(pos, "saida_prazo")
+                        continue
                 if spec.saida == "canal":
                     ns = trailing_stop(spec, bars, rules.tick_size, D(pos.stop))
                     if ns is not None:

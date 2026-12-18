@@ -1,6 +1,7 @@
 """Leitura da configuracao (TOML). Sem segredos aqui: chaves ficam em variaveis de ambiente."""
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import tomllib
@@ -132,7 +133,7 @@ class Config:
     def impressao_regras(self) -> str:
         """Impressao digital das regras que decidem as operacoes (variantes, custos, risco).
         O paper registra a primeira; se mudar, o teste limpo recomeca do zero."""
-        blob = json.dumps({"variantes": [repr(s) for s in self.variantes_para_rodar()],
+        blob = json.dumps({"variantes": [_repr_estavel(s) for s in self.variantes_para_rodar()],
                            "custos": repr(self.custos), "risco": str(self.risco_por_operacao),
                            "patrimonio": str(self.patrimonio_inicial), "tipo_stop": self.tipo_stop,
                            "folga": str(self.folga_stop_limite)}, sort_keys=True)
@@ -143,6 +144,24 @@ class Config:
                            "folga": str(self.folga_stop_limite), "simbolos": self.simbolos},
                           sort_keys=True, default=str)
         return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+# Campos criados depois que os papers de 17/12/2026 comecaram. Quando estao no valor padrao, ficam FORA da
+# impressao digital, para que a atualizacao do codigo nao reinicie o teste limpo dos papers em andamento.
+CAMPOS_NOVOS = ("atr_fonte", "prazo_max_candles", "vol_mult", "vol_dias", "ret_desvios")
+
+
+def _repr_estavel(spec) -> str:
+    """Igual ao repr da dataclass, sem os CAMPOS_NOVOS que estao no valor padrao."""
+    partes = []
+    for f in dataclasses.fields(spec):
+        if not f.repr:
+            continue
+        v = getattr(spec, f.name)
+        if f.name in CAMPOS_NOVOS and v == f.default:
+            continue
+        partes.append(f"{f.name}={v!r}")
+    return f"{type(spec).__qualname__}({', '.join(partes)})"
 
 
 def _dec(section: dict, key: str, default):

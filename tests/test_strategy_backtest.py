@@ -74,7 +74,7 @@ def test_catalogo_pre_registrado():
     assert len(vs) == 9 and all(v.simbolo == "BTCUSDT" for v in vs)
     saidas = {v.nome.split("-", 1)[1]: v.saida for v in vs}
     assert saidas["D1-2R"] == "alvo" and saidas["D1-CANAL"] == "canal" and saidas["D1-TSMOM"] == "sinal"
-    assert len(catalogo(("ADAUSDT", "BTCUSDT", "ETHUSDT"))) == 30   # 9 originais + 1 hipotese por par
+    assert len(catalogo(("ADAUSDT", "BTCUSDT", "ETHUSDT"))) == 33   # 9 originais + 2 hipoteses por par
 
 
 def test_hipotese_tsmom_alvo_2_5r():

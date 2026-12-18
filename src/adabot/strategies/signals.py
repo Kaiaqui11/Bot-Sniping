@@ -47,6 +47,38 @@ def regime_ok(spec: VariantSpec, daily: Sequence[Candle]) -> bool:
     return r is not None and r > 0
 
 
+def volume_signal(spec: VariantSpec, bars: Sequence[Candle]) -> Decimal | None:
+    """Volume anormal (Gervais, Kaniel e Mingelgrin 2001; rodadas 1-4 da pesquisa de 18/12/2026).
+    O ultimo candle fechado precisa:
+      * ter volume > vol_mult x mediana do volume dos candles do MESMO horario (UTC) nos vol_dias dias anteriores
+        (minimo de 2/3 dos dias com dados; mediana zero = sem sinal);
+      * subir (log do fechamento / fechamento anterior) mais que ret_desvios x desvio-padrao dos retornos dos
+        vol_dias x candles_por_dia candles ANTERIORES.
+    Retorna o retorno do candle (nivel) ou None."""
+    import math
+    from statistics import median, pstdev
+    por_dia = {"1h": 24, "4h": 6}[spec.intervalo]
+    n = spec.vol_dias * por_dia
+    if len(bars) < n + 2:
+        return None
+    last = bars[-1]
+    hora = last.open_time % 86_400_000
+    inicio = last.open_time - spec.vol_dias * 86_400_000
+    vol = (lambda b: float(b.quote_volume) or float(b.volume))   # volume em USDT (como na pesquisa)
+    vols = [vol(b) for b in bars[:-1] if b.open_time >= inicio and b.open_time % 86_400_000 == hora]
+    if len(vols) < (2 * spec.vol_dias) // 3:
+        return None
+    med = median(vols)
+    if med <= 0 or vol(last) <= float(spec.vol_mult) * med:
+        return None
+    rets = [math.log(float(b.close) / float(a.close)) for a, b in zip(bars[-n - 2:-2], bars[-n - 1:-1])]
+    sd = pstdev(rets)
+    r = math.log(float(last.close) / float(bars[-2].close))
+    if not (r > float(spec.ret_desvios) * sd):
+        return None
+    return D(repr(r))
+
+
 def atr(bars: Sequence[Candle], n: int) -> Decimal | None:
     """Media simples do true range dos ultimos n candles (precisa de n+1 candles)."""
     if len(bars) < n + 1:
@@ -65,7 +97,7 @@ def _initial_stop(spec: VariantSpec, bars: Sequence[Candle], daily: Sequence[Can
         if len(window) < spec.stop_n:
             return None
         return min(c.low for c in window) - tick
-    src = daily if spec.intervalo != "1d" else bars
+    src = daily if (spec.intervalo != "1d" and spec.atr_fonte == "diario") else bars
     a = atr(src, spec.atr_n)
     if a is None:
         return None
@@ -85,6 +117,10 @@ def entry_signal(spec: VariantSpec, bars: Sequence[Candle], daily: Sequence[Cand
             return None
         level = max(c.high for c in prev)
         if last.close <= level:
+            return None
+    elif spec.tipo == "volume":
+        level = volume_signal(spec, bars)
+        if level is None:
             return None
     else:  # momentum: cruzamento do retorno de N dias de <=0 para >0 (bars sao diarios)
         now = daily_return(bars, spec.entrada_n)
