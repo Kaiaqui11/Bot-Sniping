@@ -1,5 +1,5 @@
 import zipfile, glob, numpy as np, pandas as pd, sys
-for s in "ADAUSDT BTCUSDT ETHUSDT SOLUSDT XRPUSDT BNBUSDT".split():
+for s in (sys.argv[3].split(",") if len(sys.argv) > 3 else "ADAUSDT BTCUSDT ETHUSDT SOLUSDT XRPUSDT BNBUSDT".split()):
     parts=[]
     for f in sorted(glob.glob(f"{sys.argv[1]}/{s}/*.zip")):
         with zipfile.ZipFile(f) as z:

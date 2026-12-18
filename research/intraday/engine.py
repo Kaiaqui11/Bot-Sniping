@@ -21,6 +21,7 @@ SYMS = ["ADAUSDT", "BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT"]
 TICK = {"ADAUSDT": 1e-4, "BTCUSDT": 0.01, "ETHUSDT": 0.01, "SOLUSDT": 0.01,
         "XRPUSDT": 1e-4, "BNBUSDT": 0.01}
 T0_MS = 1609459200000  # 2021-01-01 00:00 UTC
+N_FULL = 2160 * 1440   # minutos de 2021-01-01 a 2026-11-30
 
 # Cenarios de custo (fracoes). "projeto" = premissas conservadoras ja usadas no projeto.
 COSTS = {
@@ -38,8 +39,7 @@ class Market:
         a = np.load(path)
         t = a[:, 0].astype(np.int64)
         k = (t - T0_MS) // 60000
-        n = int(k.max()) + 1
-        n = (n + DAY - 1) // DAY * DAY
+        n = N_FULL  # grade fixa ate 2026-11-30; par deslistado fica marcado como lacuna (sem sinais)
         self.sym, self.n = sym, n
         o = np.full(n, np.nan); h = o.copy(); l = o.copy(); c = o.copy(); v = np.zeros(n)
         o[k], h[k], l[k], c[k], v[k] = a[:, 1], a[:, 2], a[:, 3], a[:, 4], a[:, 5]
@@ -47,7 +47,8 @@ class Market:
         c = _ffill(c)
         o = np.where(self.gap, c, o); h = np.where(self.gap, c, h); l = np.where(self.gap, c, l)
         self.o, self.h, self.l, self.c, self.v = o, h, l, c, v
-        self.tick = TICK[sym]
+        p = np.nanmedian(a[:1440 * 30, 4])
+        self.tick = TICK.get(sym, 10.0 ** (np.floor(np.log10(p)) - 4))  # aproximacao para pares extras
         self._bars = {}
 
     def bars(self, m: int):
