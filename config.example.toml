@@ -56,6 +56,7 @@ intervalo_loop_s = 15
 prefixo = "ab1"                # marca as ordens deste robo (clientOrderId)
 atraso_max_dados_s = 300
 heartbeat_s = 300
+max_desvio_relogio_ms = 1000   # bloqueia entradas se o relogio local diferir mais que isso da Binance
 
 [logs]
 arquivo = "logs/adabot.log"

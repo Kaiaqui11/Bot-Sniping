@@ -216,6 +216,7 @@ def load(path: str | Path | None) -> Config:
     cfg.prefixo = e.get("prefixo", cfg.prefixo)
     cfg.atraso_max_dados_s = int(e.get("atraso_max_dados_s", cfg.atraso_max_dados_s))
     cfg.heartbeat_s = int(e.get("heartbeat_s", cfg.heartbeat_s))
+    cfg.max_desvio_relogio_ms = int(e.get("max_desvio_relogio_ms", cfg.max_desvio_relogio_ms))
     lg = t.get("logs", {})
     cfg.log_arquivo = lg.get("arquivo", cfg.log_arquivo)
     cfg.log_max_mb = int(lg.get("max_mb", cfg.log_max_mb))
