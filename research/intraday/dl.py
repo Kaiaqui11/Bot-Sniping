@@ -1,5 +1,7 @@
 import sys, os, urllib.request, concurrent.futures as cf, hashlib
-B="https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/spot/monthly/klines"
+import os as _o
+MERC=_o.environ.get("MERCADO","spot")  # spot | futures (USDT-M)
+B="https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/"+("spot" if MERC=="spot" else "futures/um")+"/monthly/klines"
 syms=(sys.argv[2].split(",") if len(sys.argv)>2 else "ADAUSDT BTCUSDT ETHUSDT SOLUSDT XRPUSDT BNBUSDT".split())
 iv="1m"; out=sys.argv[1] if len(sys.argv)>1 else "dados_1m_zip"
 jobs=[]

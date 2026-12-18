@@ -145,14 +145,14 @@ def simulate(mk: Market, entry_min: int, entry_ref: float, stop: float, k_target
 
 # ---------------------------------------------------------------- carteira
 def portfolio(cands, mkts, cost_name="projeto", equity0=1000.0, risk=0.0025, max_open_risk=0.01,
-              cost_cap=0.30, breaker=True, streak_n=3, daily_limit=0.02):
+              cost_cap=0.30, breaker=True, streak_n=3, daily_limit=0.02, sim=None, base_cost=None):
     """Processa sinais de todos os pares em ordem de tempo com as regras de carteira do projeto:
     1 posicao por par, risco aberto somado <= 1%, Spot sem alavancagem (valor comprado <= patrimonio),
     piso de custo (custo <= 30% do 1R, calculado com os custos do PROJETO para o conjunto de operacoes
     ser o mesmo em todos os cenarios) e disjuntor A (3 perdas seguidas ou -2% no dia UTC bloqueiam
     novas entradas ate o fim do dia; posicoes abertas seguem a regra da estrategia)."""
-    cost = COSTS[cost_name]
-    base = COSTS["projeto"]
+    cost = COSTS[cost_name] if sim is None else cost_name
+    base = COSTS["projeto"] if sim is None else base_cost
     cands = sorted(cands, key=lambda x: (x["entry_min"], x["sym"]))
     eq = equity0
     open_ = []  # (exit_min, sym, notional, risk_usdt, pnl, trade)
@@ -192,15 +192,18 @@ def portfolio(cands, mkts, cost_name="projeto", equity0=1000.0, risk=0.0025, max
             skipped["disjuntor"] += 1
             continue
         mk = mkts[c["sym"]]
-        chk = simulate(mk, t, c["entry_ref"], c["stop"], c["k"], c["max_hold"], base, maker=c.get("maker", False),
-                       target_px=c.get("target_px"))
+        if sim is not None:
+            chk = sim(mk, c, base)
+        else:
+            chk = simulate(mk, t, c["entry_ref"], c["stop"], c["k"], c["max_hold"], base, maker=c.get("maker", False),
+                           target_px=c.get("target_px"))
         if chk is None:
             skipped["inviavel"] += 1
             continue
         if chk["cost_share"] > cost_cap:
             skipped["custo"] += 1
             continue
-        res = chk if cost_name == "projeto" else simulate(mk, t, c["entry_ref"], c["stop"], c["k"],
+        res = chk if (cost is base) else sim(mk, c, cost) if sim is not None else simulate(mk, t, c["entry_ref"], c["stop"], c["k"],
                                                          c["max_hold"], cost, maker=c.get("maker", False),
                                                          target_px=c.get("target_px"))
         budget = eq * risk
@@ -210,8 +213,9 @@ def portfolio(cands, mkts, cost_name="projeto", equity0=1000.0, risk=0.0025, max
             continue
         q = budget / res["L"]
         cash = eq - sum(o[2] for o in open_)
-        if q * res["pe"] * (1 + cost["f"]) > cash:
-            q = cash / (res["pe"] * (1 + cost["f"]))
+        fe = cost.get("f", cost.get("ft", 0))
+        if q * res["pe"] * (1 + fe) > cash:
+            q = cash / (res["pe"] * (1 + fe))
         notional = q * res["pe"]
         if notional < 10:  # minNotional 5 USDT + folga
             skipped["caixa"] += 1

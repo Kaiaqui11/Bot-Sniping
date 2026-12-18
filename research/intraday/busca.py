@@ -185,6 +185,112 @@ def lote3(mk):
             ("VOL20-1h-3x-1sd-seg24h", lambda s: volume2(mk[s], 60, 3.0, 1.0, 24))]
 
 
+def _daily(mk):
+    return mk.bars(DAY)
+
+
+def tsmom_d1(mk, n=28):
+    """Momentum diario: retorno de n dias passa de <=0 para >0 no fechamento; stop 2 x ATR(20);
+    sai no primeiro fechamento diario com retorno de n dias <= 0 (venda a mercado)."""
+    o, h, l, c, v, g = _daily(mk)
+    r = np.full(len(c), np.nan); r[n:] = c[n:] / c[:-n] - 1
+    tr = np.maximum(h[1:] - l[1:], np.maximum(abs(h[1:] - c[:-1]), abs(l[1:] - c[:-1])))
+    atr = np.full(len(c), np.nan); cs = np.concatenate([[0], np.cumsum(tr)])
+    atr[20:] = (cs[20:] - cs[:-20]) / 20
+    out = []
+    for j in range(n + 1, len(c) - 1):
+        if not (r[j] > 0 >= r[j - 1]) or g[j] > 0.5: continue
+        ex = np.flatnonzero(r[j + 1:] <= 0)
+        hold = ((ex[0] + 1) if len(ex) else len(c) - 1 - j) * DAY
+        x = cand(mk, (j + 1) * DAY, c[j] - 2 * atr[j], None, hold)
+        if x: out.append(x)
+    return out
+
+
+def romp_d1(mk, k=2.5):
+    o, h, l, c, v, g = _daily(mk)
+    lvl = rolling_max_prev(h, 20)
+    stop = np.floor(rolling_min_prev(l, 10) / mk.tick) * mk.tick - mk.tick
+    sig = (c > lvl) & (g < 0.5)
+    out = []
+    for j in np.flatnonzero(sig):
+        x = cand(mk, (j + 1) * DAY, stop[j], k, 60 * DAY)
+        if x: out.append(x)
+    return out
+
+
+def xsmom_w(mks, sym, L_d=21, top=4, vol_filter=False):
+    """Forca relativa semanal: toda segunda 00:00 UTC compra os `top` pares com maior retorno de L_d dias
+    (se > 0); vende 7 dias depois; protecao a 3 desvios semanais."""
+    mk = mks[sym]
+    ts = np.arange(4 * DAY + 35 * DAY, mk.n - 1, 7 * DAY)  # 2021-01-04 foi segunda
+    U = [s for s in mks]
+    R = np.array([np.log(mks[s].c[ts - 1] / mks[s].c[ts - 1 - L_d * DAY]) for s in U])
+    live = np.array([~mks[s].gap[ts - 1] for s in U])
+    R = np.where(live, R, -np.inf)
+    rank = (-R).argsort(0).argsort(0)
+    i = U.index(sym)
+    ok = (rank[i] < top) & (R[i] > 0)
+    if vol_filter:
+        _, _, _, _, vd, _ = _daily(mk)
+        d = ts // DAY - 1
+        med = np.array([np.median(vd[max(0, x - 30):x]) for x in d])
+        ok &= vd[d] > med
+    cd = _daily(mk)[3]
+    rd = np.diff(np.log(cd), prepend=np.nan)
+    sd = sigma_prev(rd, 60)
+    out = []
+    for t in ts[ok]:
+        x = cand(mk, t, mk.o[t] * np.exp(-3 * sd[t // DAY - 1] * np.sqrt(7)), None, 7 * DAY)
+        if x: out.append(x)
+    return out
+
+
+def rev_d1(mk, z=2.0, hold_d=3):
+    o, h, l, c, v, g = _daily(mk)
+    rd = np.diff(np.log(c), prepend=np.nan)
+    sd = sigma_prev(rd, 60)
+    sig = (rd < -z * sd) & (g < 0.5)
+    sig &= mk.trend_ok((np.arange(len(c)) + 1) * DAY)
+    out = []
+    for j in np.flatnonzero(sig):
+        e = (j + 1) * DAY
+        if e >= mk.n: continue
+        x = cand(mk, e, mk.o[e] * np.exp(-3 * sd[j] * np.sqrt(hold_d)), None, hold_d * DAY)
+        if x: out.append(x)
+    return out
+
+
+def romp_vol_4h(mk, k=2.5):
+    o, h, l, c, v, g = mk.bars(240)
+    per = 6; nd = len(c) // per
+    V = v[:nd * per].reshape(nd, per)
+    med = np.full((nd, per), np.nan)
+    for d in range(30, nd): med[d] = np.median(V[d - 30:d], 0)
+    med = med.ravel()
+    lvl = rolling_max_prev(h, 20)
+    stop = np.floor(rolling_min_prev(l, 5) / mk.tick) * mk.tick - mk.tick
+    sig = np.zeros(len(c), bool); n = len(med)
+    sig[:n] = (c[:n] > lvl[:n]) & (v[:n] > 2 * med) & (med > 0) & (g[:n] == 0)
+    sig &= mk.trend_ok((np.arange(len(c)) + 1) * 240)
+    out = []
+    for j in np.flatnonzero(sig):
+        x = cand(mk, (j + 1) * 240, stop[j], k, 10 * DAY)
+        if x: out.append(x)
+    return out
+
+
+def lote4(mk):
+    """Rodada 2 (20 pares), regras fixadas antes de rodar. Gate de frequencia desta rodada: >= 0,5 op/dia."""
+    return [("D1-TSMOM-28d", lambda s: tsmom_d1(mk[s])),
+            ("D1-ROMP-20d-2.5R", lambda s: romp_d1(mk[s])),
+            ("SEM-FORCA-21d-top4", lambda s: xsmom_w(mk, s)),
+            ("SEM-FORCA-21d-top4-vol", lambda s: xsmom_w(mk, s, vol_filter=True)),
+            ("D1-REV-2sd-seg3d", lambda s: rev_d1(mk[s])),
+            ("H4-ROMP-VOL-2.5R", lambda s: romp_vol_4h(mk[s])),
+            ("D1-VOL-3x-1sd-seg5d", lambda s: volume2(mk[s], DAY, 3.0, 1.0, 120))]
+
+
 def lote1(mk):
     V = []
     for H in range(24):
@@ -207,9 +313,10 @@ def stats(tr, days):
 
 
 if __name__ == "__main__":
-    UNIV = SYMS + EXTRAS if sys.argv[3] == "3" else SYMS
+    UNIV = SYMS + EXTRAS if sys.argv[3] in ("3", "4") else SYMS
+    MIN_OPS = 0.5 if sys.argv[3] == "4" else 1.0
     mk = {s: Market(s, f"{sys.argv[1]}/{s}_1m.npy") for s in UNIV}
-    lote = {"1": lote1, "2": lote2, "3": lote3}[sys.argv[3]]
+    lote = {"1": lote1, "2": lote2, "3": lote3, "4": lote4}[sys.argv[3]]
     rows = []
     for nome, fn in lote(mk):
         t0 = time.time()
@@ -227,7 +334,7 @@ if __name__ == "__main__":
             row[f"{per}_lucro"] = round(eq - 1000, 2)
             row[f"{per}_exp_r_sem_custo"] = st0["exp_r"]
             if per == "busca":
-                passou = st["ops_dia"] >= 1 and st["exp_r"] > 0 and st["t"] >= 3
+                passou = st["ops_dia"] >= MIN_OPS and st["exp_r"] > 0 and st["t"] >= 3
             elif per == "validacao":
                 passou = passou and st["exp_r"] > 0 and st["t"] >= 1.5
             if per == "teste": row["teste_aberto"] = "sim"
