@@ -20,8 +20,8 @@ As mesmas 22 variantes e a combinação da pesquisa anterior, com os mesmos dado
    ficou positiva, nem no desenvolvimento nem no teste. A vantagem bruta é pequena demais. Quando o stop se
    afasta, o custo pesa menos, mas o alvo também se afasta e é atingido menos vezes.
 3. **Risco de 1% não melhora a estratégia, só amplia o resultado.** A média em R praticamente não muda. O lucro
-   e a perda ficam cerca de 4 vezes maiores. As variantes de 3 por dia perderam de 85% a 99% do capital
-   no desenvolvimento com 1%, contra 55% a 86% com 0,25%. Numa estratégia de média negativa, risco maior só
+   e a perda ficam cerca de 4 vezes maiores. As variantes de 3 por dia perderam de 96% a 99% do capital
+   no desenvolvimento com 1%, contra 56% a 86% com 0,25%. Numa estratégia de média negativa, risco maior só
    acelera a perda.
 4. **As únicas médias positivas no teste** continuam sendo da A5 com stop original (cerca de 0,2 operação por dia).
    Com stop 2x ou 3x, a A5 passa a operar 2 a 3 vezes por dia, porque o piso de custo deixa de recusar os sinais,
@@ -123,7 +123,7 @@ custo e não distância até o stop (mediana).
 
 Afastar o stop é a direção certa para reduzir o peso dos custos e os stops "tirados por ruído". Mas nos 6 pares,
 de 2021 a 2026, isso não criou vantagem positiva com 3 ou mais operações por dia. Risco de 1% não muda a média
-por operação: só aumenta a queda do patrimônio, que nas variantes rápidas passa de 85%.
+por operação: só aumenta a queda do patrimônio, que nas variantes de 3 por dia passa de 95%.
 
 Recomendação: manter 0,25% e os papers diários. Para o modo real, a pesquisa de risco v2 já tinha mostrado que
 acima de 0,25% a queda passa dos 15% aceitos no projeto.
