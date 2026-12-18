@@ -121,6 +121,7 @@ class _Pos:
     exit_next_open: bool = False
     exit_block: bool = False
     seq: int = 0
+    bars_held: int = 0
 
 
 class _Sleeve:
@@ -166,6 +167,7 @@ def _bar_exit(sl: "_Sleeve", p: _Pos, c: Candle, i: int, costs: CostModel, refin
     """Logica de saida de UM candle fechado (igual no backtest e nas operacoes-sombra).
     Retorna (motivo, preco, ambiguo, resolvido) ou None; atualiza stop movel / saida por sinal."""
     spec = sl.spec
+    p.bars_held += 1
     ex = _exit_check(c, p.stop, p.target, costs)
     resolved = False
     if ex and ex[2]:
@@ -182,6 +184,8 @@ def _bar_exit(sl: "_Sleeve", p: _Pos, c: Candle, i: int, costs: CostModel, refin
             p.stop = ns
     elif spec.saida == "sinal" and signal_exit(spec, window):
         p.exit_next_open = True
+    if spec.prazo_max_candles and p.bars_held >= spec.prazo_max_candles:
+        p.exit_next_open = True   # prazo maximo: vende a mercado na proxima abertura
     return None
 
 
@@ -380,7 +384,9 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
                 close_pos(sl, c, "bloqueio_diario", costs.market_sell_price(c.open), False, False)
                 continue
             if sl.pos and sl.pos.exit_next_open:
-                close_pos(sl, c, "saida_sinal", costs.market_sell_price(c.open), False, False)
+                motivo = "saida_prazo" if (spec.prazo_max_candles and sl.pos.bars_held >= spec.prazo_max_candles) \
+                    else "saida_sinal"
+                close_pos(sl, c, motivo, costs.market_sell_price(c.open), False, False)
                 continue
             if sl.pending is None or sl.pos is not None:
                 continue
@@ -506,7 +512,7 @@ def run_portfolio(specs: Sequence[VariantSpec], bars: dict, daily: dict, rules: 
 
 
 def copy_pos(p: _Pos) -> _Pos:
-    return _Pos(p.plan, p.stop, p.target, None, p.exit_next_open, False, p.seq)
+    return _Pos(p.plan, p.stop, p.target, None, p.exit_next_open, False, p.seq, p.bars_held)
 
 
 def run(candles: Sequence[Candle], rules: SymbolRules, costs: CostModel, spec: VariantSpec,
