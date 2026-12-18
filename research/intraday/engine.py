@@ -99,7 +99,8 @@ def rolling_min_prev(x, n):
 
 # ---------------------------------------------------------------- simulacao de UMA operacao
 def simulate(mk: Market, entry_min: int, entry_ref: float, stop: float, k_target, max_hold: int,
-             cost: dict, entry_is_stop_order: bool = False, maker: bool = False):
+             cost: dict, entry_is_stop_order: bool = False, maker: bool = False,
+             target_px: float | None = None):
     """Segue a operacao em candles de 1 minuto. Retorna dict ou None se inviavel.
     Resultado em R (1R = perda no stop com custos) e componentes por unidade."""
     f, hs, se, ss = cost["f"], cost["hs"], cost["se"], cost["ss"]
@@ -110,6 +111,8 @@ def simulate(mk: Market, entry_min: int, entry_ref: float, stop: float, k_target
     if stop <= 0 or stop >= entry_ref or L <= 0:
         return None
     tgt = (pe * (1 + f) + k_target * L) / (1 - f) if k_target else np.inf
+    if target_px:  # alvo num preco fixo (ex.: resistencia)
+        tgt, k_target = target_px, 1
     end = min(entry_min + max_hold, mk.n)
     lo, hi, op = mk.l[entry_min:end], mk.h[entry_min:end], mk.o[entry_min:end]
     hit_s = np.flatnonzero(lo <= stop)
@@ -188,7 +191,8 @@ def portfolio(cands, mkts, cost_name="projeto", equity0=1000.0, risk=0.0025, max
             skipped["disjuntor"] += 1
             continue
         mk = mkts[c["sym"]]
-        chk = simulate(mk, t, c["entry_ref"], c["stop"], c["k"], c["max_hold"], base, maker=c.get("maker", False))
+        chk = simulate(mk, t, c["entry_ref"], c["stop"], c["k"], c["max_hold"], base, maker=c.get("maker", False),
+                       target_px=c.get("target_px"))
         if chk is None:
             skipped["inviavel"] += 1
             continue
@@ -196,7 +200,8 @@ def portfolio(cands, mkts, cost_name="projeto", equity0=1000.0, risk=0.0025, max
             skipped["custo"] += 1
             continue
         res = chk if cost_name == "projeto" else simulate(mk, t, c["entry_ref"], c["stop"], c["k"],
-                                                         c["max_hold"], cost, maker=c.get("maker", False))
+                                                         c["max_hold"], cost, maker=c.get("maker", False),
+                                                         target_px=c.get("target_px"))
         budget = eq * risk
         open_risk = sum(o[3] for o in open_)
         if open_risk + budget > eq * max_open_risk + 1e-9:
