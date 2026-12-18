@@ -1,0 +1,6 @@
+variante,busca_bh_ret,busca_bh_sharpe,busca_custo_total,busca_ops_dia,busca_queda_max,busca_ret_anual,busca_sharpe,passa_busca,passa_validacao,validacao_bh_ret,validacao_bh_sharpe,validacao_custo_total,validacao_ops_dia,validacao_queda_max,validacao_ret_anual,validacao_sharpe
+VENDE-LISTAGEM-dia1-7d-stop100%,0.1588,0.6059,0.0074,0.0367,0.0956,0.0467,0.5673,False,False,0.3422,0.7731,0.0202,0.2623,0.499,-0.3149,-0.5768
+VENDE-LISTAGEM-dia1-30d-stop100%,0.1588,0.6059,0.0073,0.0348,0.3009,0.0355,0.3054,False,False,0.3422,0.7731,0.0205,0.2404,0.6403,-0.5276,-0.8125
+VENDE-LISTAGEM-dia1-90d-stop100%,0.1588,0.6059,0.0073,0.0329,0.4356,-0.025,-0.0217,False,False,0.3422,0.7731,0.0198,0.1913,0.7592,-0.6062,-0.3083
+VENDE-LISTAGEM-dia8-30d-stop100%,0.1588,0.6059,0.0155,0.0648,0.5741,-0.1664,-0.6882,False,False,0.3422,0.7731,0.0199,0.265,0.4033,-0.1283,-0.0123
+VENDE-LISTAGEM-dia1-30d-stop50%,0.1588,0.6059,0.0072,0.0357,0.2054,0.0687,0.6071,False,False,0.3422,0.7731,0.0202,0.2432,0.5838,-0.4888,-0.948
