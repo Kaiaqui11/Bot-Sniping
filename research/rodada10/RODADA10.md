@@ -13,8 +13,9 @@ Mesmo protocolo: busca 2021-02 a 2023, validação 2024, teste 2025-01 a 2026-11
 - **BTC controlado pela volatilidade:** nenhuma das 3 versões melhorou comprar e manter na busca. Reduzir a posição quando
   a volatilidade sobe cortou um pouco a queda máxima (-77% para -64%), mas não melhorou o Sharpe (0,45 para 0,40).
   Ficar fora quando a volatilidade está acima do normal piorou (-16% ao ano).
-- **Tendência em ouro, ações, petróleo e títulos:** ainda sem dados. A Dukascopy segue bloqueando (erro 429), e Yahoo e Stooq
-  não estão liberados no ambiente. Pedi a liberação para poder rodar.
+- **Tendência em ouro, ações, petróleo e títulos** (dados do Yahoo Finance, liberado por você): as 6 regras pré-registradas
+  foram **reprovadas já na busca (2012-2020)**. Sharpe entre -0,10 e 0,22, contra 0,72 de comprar e manter os 8 mercados.
+  Mesmo sem custo nenhum, a melhor (12 meses, só comprada) ficou com Sharpe 0,85 na busca e 0,35 na validação.
 
 ## Resultados
 
@@ -31,6 +32,27 @@ Mesmo protocolo: busca 2021-02 a 2023, validação 2024, teste 2025-01 a 2026-11
 
 Listagens no teste: 258 vendas, 58% de acerto, ganho médio de +2,1% por operação, pior operação -51,5%.
 As 5 melhores trouxeram 8,3% do capital, de um total de 11,1%. Com custo dobrado, o teste fica em +0,4% ao ano.
+
+## Tendência multi-ativo (lote 2 da rodada 8, pré-registrado em `PREREG_LOTE2.md`)
+
+Dados: Yahoo Finance, fechamento diário de 2010 a nov/2026. Ouro (GC=F) e prata (SI=F) em futuros contínuos, S&P 500,
+Nasdaq 100, DAX, Nikkei (índices de preço, sem dividendos), Brent (BZ=F) e T-note de 10 anos (ZN=F).
+Busca 2012-2020, validação 2021-2023, teste 2024-2026 (não aberto, porque nenhuma passou). Volatilidade-alvo por ativo,
+spread 0,02% a 0,05% por lado, financiamento de CFD de 4% ao ano na posição comprada e 1% na vendida.
+
+| regra | busca: ret/ano | busca: Sharpe | validação: ret/ano | validação: Sharpe | sem custos: Sharpe busca / validação |
+|---|---|---|---|---|---|
+| comprar e manter os 8, peso igual (referência) | +7,8% | 0,72 | +6,4% | 0,60 | — |
+| M1 médias 8/32, comprado e vendido | -0,8% | -0,10 | -4,5% | -0,75 | 0,40 / -0,36 |
+| M2 médias 8/32, só comprado | +0,7% | 0,18 | -0,4% | -0,08 | — |
+| M3 médias lentas (16-256 dias), comprado e vendido | -0,4% | -0,03 | -2,6% | -0,45 | 0,46 / -0,10 |
+| M4 médias lentas, só comprado | +0,1% | 0,05 | -0,8% | -0,15 | 0,57 / 0,17 |
+| M5 retorno de 12 meses, comprado e vendido | -0,2% | -0,02 | -1,3% | -0,24 | 0,61 / 0,17 |
+| M6 retorno de 12 meses, só comprado | +0,8% | 0,22 | -0,3% | -0,05 | 0,85 / 0,35 |
+
+Com só 8 mercados, a tendência não teve vantagem nesses anos, e o custo de financiamento de CFD tira o pouco que sobra.
+Fundos profissionais de tendência usam de 50 a 100 mercados em futuros. Isso exige corretora de futuros e mais capital,
+e foge do que este robô na Binance consegue fazer.
 
 ## Como cada regra funciona (em linguagem simples)
 
