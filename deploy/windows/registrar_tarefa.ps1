@@ -5,12 +5,18 @@
 #   registrar_tarefa.ps1 -Nome adabot-paper-tsmom-25r -Config config-paper-tsmom-25r.toml -Saida saida-paper-tsmom-25r.txt
 # Terceiro paper (rompimento diario com alvo de 2,5R):
 #   registrar_tarefa.ps1 -Nome adabot-paper-d1-25r -Config config-paper-d1-25r.toml -Saida saida-paper-d1-25r.txt
+# Quarto paper (volume anormal 4h, swing ate 5 dias, 19 pares):
+#   registrar_tarefa.ps1 -Nome adabot-paper-vol4h -Config config-paper-vol4h.toml -Saida saida-paper-vol4h.txt
 param([string]$Nome = "adabot-paper", [string]$Config = "config-paper-tsmom.toml",
       [string]$Saida = "saida-paper.txt")
 $ErrorActionPreference = "Stop"
 $script = Join-Path $PSScriptRoot "iniciar_paper.ps1"
-$acao = New-ScheduledTaskAction -Execute "powershell.exe" `
-    -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`" -Config $Config -Saida $Saida"
+# conhost --headless: sem janela nenhuma. Com "powershell -WindowStyle Hidden" o Windows 11 abria as tarefas numa
+# janela do Windows Terminal, e fechar essa janela derrubava todos os papers (codigo 0xC000013A, 18/12/2026).
+# Atencao: Stop-ScheduledTask NAO encerra o robo iniciado assim; para parar de verdade, encerre tambem o processo
+# python do robo (ou use `adabot pausar` para so pausar entradas).
+$acao = New-ScheduledTaskAction -Execute "conhost.exe" `
+    -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$script`" -Config $Config -Saida $Saida"
 $gatilho = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `

@@ -1,0 +1,8 @@
+VOL-4h-2x-1sd-seg48h projeto {'ops': 245, 'ops_dia': 0.35, 'exp_r': np.float64(0.0098), 't': np.float64(0.34), 'acerto': np.float64(45.3)} lucro 5.67 sem top5 -15.07 queda% 3.1
+VOL-4h-2x-1sd-seg48h realista {'ops': 245, 'ops_dia': 0.35, 'exp_r': np.float64(0.0235), 't': np.float64(0.8), 'acerto': np.float64(45.3)} lucro 14.11 sem top5 -7.26 queda% 2.9
+VOL-4h-2x-1sd-seg48h desliz_x2 {'ops': 245, 'ops_dia': 0.35, 'exp_r': np.float64(0.0001), 't': np.float64(0.0), 'acerto': np.float64(44.5)} lucro -0.29 sem top5 -20.43 queda% 3.2
+VOL-4h-2x-1sd-seg48h sem_custo {'ops': 246, 'ops_dia': 0.35, 'exp_r': np.float64(0.0441), 't': np.float64(1.48), 'acerto': np.float64(47.2)} lucro 27.09 sem top5 4.74 queda% 2.6
+VOL-4h-3x-1sd-seg48h projeto {'ops': 159, 'ops_dia': 0.23, 'exp_r': np.float64(0.0315), 't': np.float64(0.86), 'acerto': np.float64(45.3)} lucro 12.36 sem top5 -6.4 queda% 1.8
+VOL-4h-3x-1sd-seg48h realista {'ops': 159, 'ops_dia': 0.23, 'exp_r': np.float64(0.0455), 't': np.float64(1.22), 'acerto': np.float64(45.3)} lucro 18.0 sem top5 -1.4 queda% 1.6
+VOL-4h-3x-1sd-seg48h desliz_x2 {'ops': 159, 'ops_dia': 0.23, 'exp_r': np.float64(0.0215), 't': np.float64(0.6), 'acerto': np.float64(43.4)} lucro 8.34 sem top5 -9.82 queda% 1.8
+VOL-4h-3x-1sd-seg48h sem_custo {'ops': 159, 'ops_dia': 0.23, 'exp_r': np.float64(0.0673), 't': np.float64(1.76), 'acerto': np.float64(47.8)} lucro 26.82 sem top5 6.44 queda% 1.4
