@@ -30,3 +30,11 @@ Padroes [STANZIONE] e [NORONHA], candles diarios (topos/fundos = maxima/minima d
    fundo, subindo a cada novo fundo confirmado; prazo 60 candles.
  SPRING (Wyckoff, conhecimento geral): faixa dos 30 candles anteriores com largura < 25%; candle fura a minima da faixa e fecha
    de volta dentro, volume > 1,5x a media de 20 -> compra; stop abaixo da minima do spring; alvo = topo da faixa; prazo 30 candles.
+
+## Adendo 14b (24/12, antes de rodar) - pedido do usuario: melhorar fundo/topo duplo, triangulo e spring
+Diagnostico na busca (antes de custos): fundo duplo -0,40%/op, triangulo -0,25%, spring -0,80%; topo duplo (venda) +0,68% mas
+-0,94% em 2024. Ou seja, sem vantagem antes dos custos. Mesmo assim, 3 melhorias com motivo classico, nada de otimizar numeros:
+ F1 tendencia: compras so com BTC acima da MM200 diaria e moeda acima da MM50; venda (topo duplo) so com BTC abaixo da MM50.
+ F2 volume: candle do rompimento com volume > 1,5x a media de 20 candles (confirmacao classica de rompimento).
+ F1+F2 juntas.
+4 padroes x 3 = 12 variantes. Busca e 2024 ja foram vistas nesses padroes: uma variante que passe vale menos como evidencia.
