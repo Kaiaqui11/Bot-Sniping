@@ -1,5 +1,8 @@
 # Quinto paper: venda semanal de opções de BTC e ETH
 
+**Situação: DESLIGADO em 24/12/2026, por decisão do usuário, antes da primeira venda.** Código e registros guardados; a tarefa do PC
+ficou desativada. Para religar: `Enable-ScheduledTask` e `Start-ScheduledTask` com `-TaskName adabot-paper-opcoes`.
+
 Pedido em 24/12/2026 ("sim faca um paper novo"). Dinheiro fictício, preços reais da Deribit, sem chave de API e sem código
 que envie ordens. Roda ao lado dos outros quatro papers, sem alterar arquivos, bancos, tarefas ou regras deles.
 
