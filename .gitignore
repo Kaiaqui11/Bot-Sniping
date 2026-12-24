@@ -5,3 +5,5 @@ data/*.sqlite*
 reports/
 config.toml
 .env
+data/*.lock
+logs/
