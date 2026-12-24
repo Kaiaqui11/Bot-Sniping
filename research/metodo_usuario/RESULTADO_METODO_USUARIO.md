@@ -15,5 +15,5 @@ Regras registradas antes em PREREG_METODO_USUARIO.md. 6 pares (ADA, BTC, ETH, SO
 - U2 perde até sem custo, como o scalping em suporte/resistência do PR 4: a ordem limitada é executada justamente quando o nível vai ceder.
 - Histórico da conta demo: as entradas reais quase nunca tinham os dois candles fortes (8%) e a tendência dupla a favor em só 30%.
   Eram ordens limitadas com stop e alvo. O lucro dele veio sobretudo do ouro (inclusive uma operação de 5.180 USD) e de GBP/JPY;
-  em cripto as 66 operações somam pouco. Conta demo não cobra taxa nem deslizamento realista.
+  em cripto (ADA, ETH, SOL) as 66 operações somam +468 USD, sem nenhuma taxa cobrada. Conta demo não cobra taxa nem deslizamento realista.
 - Forex: a Dukascopy bloqueou os downloads de 1 minuto (429 e conexões travadas); GBP/JPY, EUR/USD e ouro ficam sem teste por ora.
