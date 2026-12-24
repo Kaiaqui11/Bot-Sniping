@@ -51,3 +51,19 @@ def sinal_compra(o,h,l,c,v,atr,perto_atr=0.5,vol_min=1.5):
     cd=candles(o,h,l,c); vr=volume_relativo(v)
     toca=(l-sup)<=perto_atr*atr
     return (cd["engolfo"]|cd["martelo"])&toca&(vr>=vol_min)&~np.isnan(sup), sup, res
+
+# ---- Versão descrita pelo usuário em 24/12 (continuação), parâmetros finais pendentes ----
+def candle_forte(o,h,l,c,atr,k_corpo=1.5,frac_corpo=0.6):
+    """candle de forte movimento: corpo >= k_corpo x ATR(14) e corpo >= frac_corpo da amplitude. +1 verde, -1 vermelho."""
+    body=c-o; rg=h-l
+    forte=(np.abs(body)>=k_corpo*atr)&(rg>0)&(np.abs(body)>=frac_corpo*rg)
+    return np.where(forte,np.sign(body),0)
+
+def sinal_continuacao(o,h,l,c,atr5,tend1h,tendD,**kw):
+    """5 min: candle forte seguido de outro candle (fechado) da mesma cor -> entra na direção, se a tendência em 1h
+    e no diário (ex.: fechamento acima/abaixo da média de 20 períodos, já fechados) concorda. +1 compra, -1 venda."""
+    f=candle_forte(o,h,l,c,atr5,**kw)
+    prev=np.roll(f,1,0); prev[0]=0
+    conf=np.sign(c-o)
+    s=np.where((prev!=0)&(conf==prev),prev,0)
+    return np.where((s==tend1h)&(s==tendD),s,0)
