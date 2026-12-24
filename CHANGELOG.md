@@ -20,3 +20,8 @@ Ver README.
 - `config-paper-tsmom.toml`: só D1-TSMOM nos 6 pares, risco 0,25%, posições não são encerradas pelo disjuntor.
 - Regras congeladas: o robô registra a impressão digital das regras e a data de início do teste limpo (`adabot status`).
 - Scripts para rodar 24h no Windows (`deploy/windows/`).
+
+## 2026-12-24 — Paper da tendência do Carver
+- Novo pacote `src/carteira_paper/`: modo "carteira por pesos", separado do adabot e sem código que envie ordens. Regras e critérios em `docs/paper/PAPER_CARVER.md`.
+- `research/paper_carver/`: o código do robô rodado sobre o histórico reproduz o backtest da rodada 4; checagens de exposição, atraso e janelas de 12 meses.
+- `research/referencias/estrategias.py` e `carregar.py` são cópias idênticas às do PR 5.
