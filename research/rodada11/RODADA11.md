@@ -1,5 +1,8 @@
 # Rodada 11: alavancagem, carry na euforia, stablecoins e venda de opções (22/12/2026)
 
+**Correção de 24/12/2026:** a venda semanal de opções (OP1/OP2) foi precificada com o DVOL, que é de 30 dias, para opções de 7 dias.
+Com preços reais negociados ela rende +2,5% / -4,2% / +1,0% ao ano (busca / 2024 / 2025-26). Ver `docs/paper/PAPER_OPCOES.md`.
+
 Pedido: testar as 5 ideias (alavancagem e liquidações, carry só na euforia, desbloqueio de tokens, blockchain e
 stablecoins, venda de opções). Regras registradas antes de rodar em `PREREG_RODADA11.md`.
 

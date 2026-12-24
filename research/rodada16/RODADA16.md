@@ -1,5 +1,8 @@
 # Rodada 16: livros escaneados (OCR), harmônicos, amplitude, ponto e figura, COT, on-chain e combinação (24/12/2026)
 
+**Correção de 24/12/2026:** a peça "venda semanal de straddle" (e portanto a combinação) usa prêmios inflados pelo DVOL de 30 dias.
+Com preços reais negociados: +2,5% / -4,2% / +1,0% ao ano. Ver `docs/paper/PAPER_OPCOES.md`.
+
 ## Resultado
 Nenhuma das 13 regras novas passou na busca (2021-2023). A combinação das famílias que já tinham passado em busca e validação
 rendeu +1,2% ao ano em 2025-26, mas esse período já tinha sido visto para quase todas as peças. Total do projeto: cerca de 426 regras.
