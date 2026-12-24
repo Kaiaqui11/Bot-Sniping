@@ -133,3 +133,27 @@ def test_pausa_dados_atrasados_e_encerrar(tmp_path):
     assert not [p for p in r.store.open_positions() if p.status == "open"]
     assert [o for o in sim.open_orders("ADAUSDT") if o["clientOrderId"].startswith("ab1-")] == []
     assert sum(sim.balances["ADA"]) < D("1")
+
+
+def test_saida_por_prazo_no_laco(tmp_path):
+    """Variante com prazo maximo: o laco ao vivo encerra a posicao depois de N candles, como o backtest."""
+    from dataclasses import replace
+    rows = synth_rows(11, 160, 0.5, drift=0.0006, vol=0.006)
+    t0 = rows["1h"][0][0]
+    clock = Clock(t0 + 90 * 24 * H + 5000)
+    con = connect(tmp_path / "db.sqlite")
+    sim = SimExchange({"USDT": "1000"}, base_assets={"ADAUSDT": ("ADA", "USDT")}, clock=clock)
+    cfg = Config(simbolos=("ADAUSDT",), variantes_ativas=("ADA-H1-CANAL",), max_posicoes=1,
+                 risco_aberto_maximo=D("0.02"))
+    r = Runner(cfg, con, FakePublic(rows, clock), sim, clock=clock, sleep=lambda s: None)
+    r.specs = [replace(s, prazo_max_candles=3) for s in r.specs]
+    r.startup()
+    for _ in range(24 * 40):
+        clock.t += H
+        r.step()
+    fechadas = [p for p in r.store.positions() if p.status == "closed" and p.exit_reason == "saida_prazo"]
+    assert fechadas, "o prazo de 3 candles deve encerrar posicoes"
+    for p in fechadas:
+        assert (p.closed_ms - p.opened_ms) <= 4 * H     # nunca passa de 3 candles completos + o da entrada
+    assert not [e for e in r.store.events(limit=10000) if e["kind"] == "erro_interno"]
+    assert not sim.open_orders("ADAUSDT") or r.store.open_positions()

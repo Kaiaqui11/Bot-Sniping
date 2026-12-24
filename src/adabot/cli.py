@@ -193,22 +193,39 @@ def cmd_backtest(cfg, args):
     t0 = min(v[0].open_time for v in daily.values())
     t1 = max(v[-1].close_time for v in daily.values())
     cut = int(t1 - (t1 - t0) * float(reserva))
-    trim = lambda cs: [c for c in cs if c.close_time < cut]
-    bars_u = {k: trim(v) for k, v in bars.items()}
-    daily_u = {k: trim(v) for k, v in daily.items()}
-    refine_u = {k: trim(v) for k, v in refine.items()}
     out = Path(args.saida)
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%MZ")
+    trade_from = None
+    if getattr(args, "avaliar_reserva", False):
+        # Reserva final: avaliada UMA vez, so para variantes escolhidas explicitamente.
+        if not (args.variantes or args.carteira):
+            sys.exit("--avaliar-reserva exige --variantes ou --carteira com a escolha feita ANTES de olhar a reserva.")
+        marker = out / "RESERVA_USADA.json"
+        if marker.exists() and not args.forcar_reserva:
+            sys.exit(f"A reserva final ja foi avaliada ({marker.read_text(encoding='utf-8')[:300]}). Avaliar de novo "
+                     "transforma a reserva em dado de desenvolvimento. Use --forcar-reserva so se aceitar isso; a "
+                     "tentativa fica registrada em EXPERIMENT_LOG.csv como CONTAMINADA.")
+        marker.write_text(json.dumps({"quando": stamp, "variantes": args.variantes, "carteira": args.carteira,
+                                      "corte_ms": cut}, ensure_ascii=False), encoding="utf-8")
+        trade_from = cut
+        bars_u, daily_u, refine_u = bars, daily, refine   # historico anterior so como aquecimento
+    else:
+        trim = lambda cs: [c for c in cs if c.close_time < cut]
+        bars_u = {k: trim(v) for k, v in bars.items()}
+        daily_u = {k: trim(v) for k, v in daily.items()}
+        refine_u = {k: trim(v) for k, v in refine.items()}
     costs, costs2 = cfg.custos, cfg.custos.doubled_slippage()
 
     rows, rows2, results, folds = [], {}, [], {}
     for name, spec in cat.items():
         key = (spec.simbolo, spec.intervalo)
         r = bt.run_portfolio([spec], {key: bars_u[key]}, daily_u, rules, costs, cfg.patrimonio_inicial,
-                             cfg.risco_por_operacao, max_positions=1, refine=refine_u, label=name)
+                             cfg.risco_por_operacao, max_positions=1, refine=refine_u, label=name,
+                             trade_from_ms=trade_from)
         r2 = bt.run_portfolio([spec], {key: bars_u[key]}, daily_u, rules, costs2, cfg.patrimonio_inicial,
-                              cfg.risco_por_operacao, max_positions=1, refine=refine_u, label=name + "_x2")
+                              cfg.risco_por_operacao, max_positions=1, refine=refine_u, label=name + "_x2",
+                              trade_from_ms=trade_from)
         results.append(r)
         rows.append(bt.summarize(r))
         rows2[name] = bt.summarize(r2)
@@ -227,12 +244,17 @@ def cmd_backtest(cfg, args):
     port = port2 = None
     if pspecs:
         pk = {(s.simbolo, s.intervalo) for s in pspecs}
+        from .engine.runner import PAPER_LIMITES
+        # Mesmos bloqueios do paper: disjuntor diario (risk_guard) + queda maxima a partir do pico.
+        lim = dict(guard=cfg.guard_config(), max_drawdown_block=PAPER_LIMITES["queda_maxima"])
         port = bt.run_portfolio(pspecs, {k: bars_u[k] for k in pk}, daily_u, rules, costs,
                                 cfg.patrimonio_inicial, cfg.risco_por_operacao, cfg.max_posicoes,
-                                cfg.exposicao_maxima, refine_u, "carteira", cfg.risco_aberto_maximo)
+                                cfg.exposicao_maxima, refine_u, "carteira", cfg.risco_aberto_maximo,
+                                trade_from_ms=trade_from, **lim)
         port2 = bt.run_portfolio(pspecs, {k: bars_u[k] for k in pk}, daily_u, rules, costs2,
                                  cfg.patrimonio_inicial, cfg.risco_por_operacao, cfg.max_posicoes,
-                                 cfg.exposicao_maxima, refine_u, "carteira_x2", cfg.risco_aberto_maximo)
+                                 cfg.exposicao_maxima, refine_u, "carteira_x2", cfg.risco_aberto_maximo,
+                                 trade_from_ms=trade_from, **lim)
         results.append(port)
 
     csv_path = out / f"operacoes_{stamp}.csv"
@@ -244,8 +266,12 @@ def cmd_backtest(cfg, args):
     P(f"Gerado em {stamp} (UTC). Horarios locais em {cfg.fuso_relatorios}. Valores em {Q}.")
     fontes = sorted({r[0] for r in con.execute("SELECT DISTINCT source FROM candles")})
     P(f"Fonte dos candles: {', '.join(fontes)} (/api/v3/klines). Regras: {'; '.join(srcs)}.")
-    P(f"Periodo avaliado: {ms_to_iso(t0)} a {ms_to_iso(cut)}. Reservado e NAO usado: {ms_to_iso(cut)} a "
-      f"{ms_to_iso(t1 + 1)} ({reserva * 100}% final).")
+    if trade_from is None:
+        P(f"Periodo avaliado: {ms_to_iso(t0)} a {ms_to_iso(cut)}. Reservado e NAO usado: {ms_to_iso(cut)} a "
+          f"{ms_to_iso(t1 + 1)} ({reserva * 100}% final).")
+    else:
+        P(f"AVALIACAO DA RESERVA FINAL: operacoes de {ms_to_iso(cut)} a {ms_to_iso(t1 + 1)} "
+          f"(historico anterior usado so como aquecimento dos indicadores).")
     for sym in sorted(daily):
         for iv in sorted({k[1] for k in bars if k[0] == sym} | {"1d"}):
             g = validate(con, sym, iv)
@@ -264,7 +290,9 @@ def cmd_backtest(cfg, args):
             ("maior_ganho_r", "maior R", 2), ("queda_max_pct", "queda%", 1),
             ("maior_recuperacao_dias", "recup. dias", 0), ("custos_taxas", "taxas", 2),
             ("custos_spread_desliz", "spread+desl", 2), ("lucro_sem_top5", "sem top5", 2),
-            ("ambiguos_stop_primeiro", "ambig", 0), ("sharpe_anual", "Sharpe", 2)]
+            ("ambiguos_stop_primeiro", "ambig", 0), ("sharpe_anual", "Sharpe", 2),
+            ("fator_lucro", "PF", 2), ("exp_r_ic90_inf", "IC90 inf R", 2), ("exp_r_ic90_sup", "IC90 sup R", 2),
+            ("max_perdas_seguidas", "perdas seg.", 0), ("residuo_valor", "poeira", 2)]
     P("| variante | " + " | ".join(h for _, h, _ in cols) + " | lucro desliz x2 | DSR | passa? |")
     P("|---|" + "---|" * (len(cols) + 3))
     for row in rows:
@@ -273,8 +301,13 @@ def cmd_backtest(cfg, args):
         P(f"| {row['variante']} | " + " | ".join(_f(row[k], p) for k, _, p in cols)
           + f" | {_f(rows2[row['variante']]['lucro_liquido'])} | {dsr} | {ok} |")
     P("")
+    P("Lucro = patrimonio final - inicial, com a poeira (residuo abaixo do stepSize) valendo zero, como no live. "
+      "'poeira' = valor de mercado desse residuo no fim, mostrado a parte. IC90 = intervalo de 90% da expectativa "
+      "em R por bootstrap em blocos de 3 operacoes (semente fixa).")
     P("DSR = Indice de Sharpe deflacionado (probabilidade de o Sharpe ser > 0 descontando que testamos "
-      f"{len(rows)} variantes). 'passa?' = >= 30 operacoes, lucro com deslizamento dobrado e sem as 5 melhores.")
+      f"{len(rows)} variantes nesta execucao; o numero real de tentativas esta em reports/EXPERIMENT_LOG.csv). "
+      "'passa?' = >= 30 operacoes, expectativa > 0 com IC90 acima de zero, lucro com deslizamento dobrado "
+      "e lucro sem as 5 melhores.")
     P("")
     for row in rows:
         if row["reprovacoes"]:
@@ -318,12 +351,38 @@ def cmd_backtest(cfg, args):
         for k, n in sorted(skipped.items(), key=lambda x: -x[1]):
             P(f"* {k}: {n}")
     P(f"\nOperacoes exportadas em: {csv_path}")
+    _log_experiment(out, stamp, "reserva" if trade_from is not None else "desenvolvimento",
+                    bool(getattr(args, "forcar_reserva", False)), t0 if trade_from is None else cut,
+                    cut if trade_from is None else t1, rows, cfg, port and bt.summarize(port))
     report = "\n".join(L)
     rep_path = out / f"relatorio_{stamp}.md"
     rep_path.write_text(report, encoding="utf-8")
     print(report)
     print(f"Relatorio salvo em: {rep_path}")
     return 0
+
+
+def _log_experiment(out: Path, stamp, tipo, forcada, ini, fim, rows, cfg, carteira):
+    """Registra TODA execucao de backtest (inclusive as que falharam) para contar tentativas.
+    O numero de tentativas e o que torna o Sharpe deflacionado (DSR) honesto."""
+    import csv
+    path = out / "EXPERIMENT_LOG.csv"
+    novo = not path.exists()
+    c = cfg.custos
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, delimiter=";")
+        if novo:
+            w.writerow(["quando_utc", "tipo", "contaminada", "inicio", "fim", "variantes", "aprovadas",
+                        "melhor_variante", "melhor_exp_r", "carteira_lucro", "carteira_queda_pct", "custos",
+                        "risco"])
+        best = max(rows, key=lambda r: r["expectativa_r"], default=None)
+        aprov = [r["variante"] for r in rows if not r.get("reprovacoes")]
+        w.writerow([stamp, tipo, "SIM" if forcada else "", ms_to_iso(ini), ms_to_iso(fim), len(rows),
+                    ",".join(aprov), best["variante"] if best else "", f"{best['expectativa_r']:.3f}" if best else "",
+                    f"{carteira['lucro_liquido']:.2f}" if carteira else "",
+                    f"{carteira['queda_max_pct']:.2f}" if carteira else "",
+                    f"taker={c.taker_fee},maker={c.maker_fee},spread/2={c.half_spread},"
+                    f"desl={c.entry_slippage}/{c.stop_slippage}", f"{cfg.risco_por_operacao}"])
 
 
 # ------------------------------------------------------------------ operacao
@@ -345,7 +404,8 @@ def _make_exchange(cfg):
     from .exchange.sim import SimExchange
     if cfg.modo == "paper":
         return SimExchange({"USDT": cfg.patrimonio_inicial}, taker_fee=cfg.custos.taker_fee,
-                           maker_fee=cfg.custos.maker_fee, slippage=cfg.custos.entry_slippage)
+                           maker_fee=cfg.custos.maker_fee, slippage=cfg.custos.entry_slippage,
+                           fee_asset="BNB" if cfg.custos.fee_in_bnb else None)
     if cfg.modo == "testnet":
         return BinanceExchange(os.environ.get("BINANCE_TESTNET_API_KEY", ""),
                                os.environ.get("BINANCE_TESTNET_API_SECRET", ""), TESTNET_URL)
@@ -391,10 +451,30 @@ def cmd_status(cfg, args):
     print(f"Modo do config: {cfg.modo}   banco: {cfg.banco}")
     print("Ultimo sinal de vida: " + (f"{age:.0f} s atras" if age is not None else "nunca")
           + ("  (ATENCAO: o robo parece parado)" if age is None or age > 120 else ""))
+    if st.get("regras_impressao"):
+        print(f"Regras congeladas: {st.get('regras_impressao')}   teste limpo desde: {st.get('regras_inicio_utc')}")
     print(f"Entradas: {'PAUSADAS' if st.get('pausado') == '1' else 'liberadas'}")
     for k, v in st.blocks().items():
         print(f"  bloqueio {k}: {v}")
     print(f"Patrimonio do robo: {st.get('patrimonio', '-')}   pico: {st.get('pico_patrimonio', '-')}")
+    pan = st.get("painel_risco")
+    if pan:
+        p_ = json.loads(pan)
+        falta = p_.get("ms_ate_desbloqueio")
+        print("Risco (disjuntor diario):")
+        print(f"  estado {p_['estado']}   perfil {p_.get('perfil_risco')}   risco/operacao "
+              f"{D(p_['risco_por_operacao']):.2f} USDT (teto 2%)   modelo {p_['modelo_bloqueio']} ({p_['max_perdas']} perdas)")
+        print(f"  dia UTC {p_['dia_utc']}: patrimonio inicial {p_['patrimonio_inicio_dia']}, atual {p_['patrimonio_atual']}, "
+              f"resultado {p_['resultado_dia']}")
+        print(f"  perdas seguidas {p_['perdas_seguidas']}   perdas hoje {p_['perdas_no_dia']}   limite diario "
+              f"{p_['perda_diaria_max_pct']}%   orcamento restante {p_['orcamento_restante']}   risco reservado "
+              f"{p_['risco_reservado']}")
+        print(f"  queda atual {D(p_['queda_atual_pct']):.2f}%   exposicao {D(p_['exposicao']):.2f} USDT")
+        if p_.get("bloqueio"):
+            print(f"  BLOQUEADO: {p_['bloqueio']} ({p_['motivo']}); libera em "
+                  f"{(falta or 0) / 3_600_000:.1f} h, depois da conferencia do novo dia")
+        print(f"  operacoes-sombra: {p_['sombra_operacoes']} (lucrativas {p_['sombra_lucrativas']}, perdedoras "
+              f"{p_['sombra_perdedoras']}, resultado hipotetico {p_['sombra_resultado']} USDT; nao afeta o patrimonio)")
     ops = st.open_positions()
     print(f"Posicoes abertas: {len(ops)}")
     for p in ops:
@@ -625,6 +705,9 @@ def main(argv=None):
     t.add_argument("--fim")
     t.add_argument("--reserva-final", help="fracao final reservada (padrao do config, 0.2)")
     t.add_argument("--saida", default="reports")
+    t.add_argument("--avaliar-reserva", action="store_true",
+                   help="avalia UMA vez a reserva final com as variantes/carteira ja escolhidas")
+    t.add_argument("--forcar-reserva", action="store_true", help="reavalia a reserva (fica registrado como contaminado)")
 
     sub.add_parser("rodar", help="inicia o robo (paper, testnet ou live, conforme o config)")
     sub.add_parser("status", help="estado, posicoes, bloqueios e ultimos eventos")

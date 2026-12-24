@@ -60,7 +60,8 @@ def test_live_exige_limites_e_ativacao(tmp_path, monkeypatch):
         main(["--config", str(cfg), "status"])
     cfg = _setup(tmp_path, '[modo]\nmodo="live"\n[live]\ncapital_bot=100\nrisco_por_operacao=0.0025\n'
                            'exposicao_maxima=0.5\nrisco_aberto_maximo=0.01\nperda_diaria_maxima=0.02\n'
-                           'queda_maxima=0.1\nacao_emergencia="vender_a_mercado"\nvariantes=["ADA-D1-CANAL"]\n')
+                           'queda_maxima=0.1\nacao_emergencia="vender_a_mercado"\nvariantes=["ADA-D1-CANAL"]\n'
+                           'modelo_bloqueio="consecutivas"\nfechar_posicoes_no_bloqueio=true\n')
     monkeypatch.delenv("BINANCE_API_KEY", raising=False)
     with pytest.raises(SystemExit, match="BINANCE_API_KEY"):
         main(["--config", str(cfg), "ativar-live", "--confirmo"])

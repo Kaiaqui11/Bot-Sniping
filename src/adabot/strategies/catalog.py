@@ -54,9 +54,28 @@ def variantes_padrao(simbolo: str = "ADAUSDT") -> list[VariantSpec]:
     return v
 
 
+def variantes_hipotese(simbolo: str = "ADAUSDT") -> list[VariantSpec]:
+    """Hipoteses PRE-REGISTRADAS depois do catalogo original, para teste so com dados futuros (paper).
+
+    17/12/2026 (paper 2, docs/paper/PAPER_TSMOM_2_5R.md): entrada e stop iguais ao D1-TSMOM, mas a
+    saida e um alvo fixo de 2,5R liquido (OCO), sem saida por sinal. Nao foi avaliada no historico
+    antes de ser registrada; o historico de desenvolvimento e a reserva ja foram usados.
+    """
+    s = _short(simbolo)
+    base = next(v for v in variantes_padrao(simbolo) if v.nome == f"{s}-D1-TSMOM")
+    vol = VariantSpec(nome=f"{s}-H4-VOL-4R", simbolo=simbolo, intervalo="4h", tipo="volume",
+                      vol_mult=D("3"), vol_dias=30, ret_desvios=D("1"),
+                      stop="atr", atr_n=14, atr_mult=D("2"), atr_fonte="proprio",
+                      saida="alvo", alvo_r=D("4"), filtro_regime_dias=28, prazo_max_candles=30,
+                      evidencia="hipotese 18/12/2026 (paper 4): volume anormal de 4h, swing ate 5 dias "
+                                "(docs/pesquisa/BUSCA_RODADA4_SWING.md; Gervais et al. 2001)")
+    return [base.com(nome=f"{s}-D1-TSMOM-2.5R", saida="alvo", alvo_r=D("2.5"),
+                     evidencia="hipotese 17/12/2026: entrada TSMOM + alvo fixo 2,5R (estudo de saidas)"), vol]
+
+
 def catalogo(simbolos=("ADAUSDT",)) -> dict[str, VariantSpec]:
     out: dict[str, VariantSpec] = {}
     for sym in simbolos:
-        for spec in variantes_padrao(sym):
+        for spec in variantes_padrao(sym) + variantes_hipotese(sym):
             out[spec.nome] = spec
     return out

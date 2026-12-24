@@ -1,0 +1,9 @@
+variante,busca_exp_r,busca_lucro,busca_ops_dia,busca_t,busca_exp_r_sem_taxa,busca_lucro_sem_taxa,validacao_exp_r,validacao_lucro,validacao_ops_dia,validacao_t,validacao_exp_r_sem_taxa,validacao_lucro_sem_taxa,teste_aberto,passou_busca_e_validacao,busca_retorno_total_pct,busca_retorno_anual_pct,busca_queda_max_pct,busca_sharpe,busca_funding_usdt,busca_custos_usdt,validacao_retorno_total_pct,validacao_retorno_anual_pct,validacao_queda_max_pct,validacao_sharpe,validacao_funding_usdt,validacao_custos_usdt,teste_retorno_total_pct,teste_retorno_anual_pct,teste_queda_max_pct,teste_sharpe,teste_ops_dia,teste_funding_usdt,teste_custos_usdt
+FUND-C-extremo-24h,0.0191,61.5,1.21,1.62,0.0277,91.45,-0.0046,-5.81,1.29,-0.29,0.0037,3.95,nao,nao,,,,,,,,,,,,,,,,,,,
+FUND-C-extremo-72h,0.0097,12.67,0.52,0.54,0.0204,27.82,0.0243,12.46,0.57,1.0,0.0315,16.36,nao,nao,,,,,,,,,,,,,,,,,,,
+FUND-V-extremo-24h,-0.0476,-40.0,0.32,-2.71,-0.0524,-43.43,-0.0728,-26.7,0.4,-2.3,-0.0696,-25.55,nao,nao,,,,,,,,,,,,,,,,,,,
+FUND-V-extremo-72h,-0.0231,-5.27,0.09,-0.76,-0.0293,-7.05,-0.0817,-11.02,0.15,-1.54,-0.0896,-12.3,nao,nao,,,,,,,,,,,,,,,,,,,
+FUND-C-negativo-8h,-0.0136,-168.29,4.96,-2.92,0.0091,128.42,-0.012,-49.34,4.49,-1.58,0.0133,56.63,nao,nao,,,,,,,,,,,,,,,,,,,
+FUND-V-alto-8h,-0.0129,-35.35,1.03,-1.42,-0.0058,-16.66,-0.0561,-33.0,0.65,-2.44,-0.0497,-30.34,nao,nao,,,,,,,,,,,,,,,,,,,
+CARRY-media3d>10%aa,,,0.352,,,,,,0.148,,,,sim,sim,21.48,6.9,0.97,6.13,265.83,56.71,6.18,6.16,0.1,12.38,68.42,7.21,0.24,0.13,0.58,0.65,0.282,26.88,25.64
+CARRY-media3d>20%aa,,,0.073,,,,,,0.101,,,,sim,sim,19.56,6.32,0.3,5.88,202.47,11.25,5.44,5.43,0.16,11.36,57.79,4.9,0.0,0.0,0.0,0,0.0,0.0,0.0

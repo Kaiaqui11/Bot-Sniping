@@ -5,6 +5,12 @@ Mesmo modulo para backtest, paper e live.
 Definicoes (todas na moeda de cotacao, ex.: USDT):
   gasto        = qtd_comprada * preco_entrada_estimado        (moeda de cotacao que sai da conta)
   qtd_liquida  = qtd_comprada * (1 - taxa_entrada)            (taxa da compra cobrada em ADA)
+
+  Com taxa paga em BNB (CostModel.fee_in_bnb): a Binance cobra a comissao em BNB, com
+  desconto (25% no Spot), e NAO desconta nada da moeda comprada. Entao:
+  gasto        = qtd_comprada * preco_entrada_estimado * (1 + taxa_entrada)   (BNB gasto, em USDT)
+  qtd_liquida  = qtd_comprada                                  (sem residuo criado pela taxa)
+  receita(P)   = qtd_venda * P * (1 - taxa_saida)               (taxa de venda tambem em BNB)
   qtd_venda    = qtd_liquida arredondada para baixo ao stepSize (sobra = residuo/"poeira")
   receita(P)   = qtd_venda * P * (1 - taxa_saida)
   1R           = gasto - receita(preco_stop_estimado)
@@ -17,7 +23,7 @@ o 1R estimado da posicao fica <= orcamento, entao o alvo kR entrega pelo menos k
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from .decimals import D, ONE, ZERO
@@ -33,10 +39,20 @@ class CostModel:
     half_spread: Decimal = D("0.0005")   # 0,05%: compra a mercado paga o ask (meio spread acima do meio)
     entry_slippage: Decimal = D("0.0005")  # 0,05% alem do spread na compra a mercado
     stop_slippage: Decimal = D("0.0015")   # 0,15% abaixo do preco de disparo do stop (inclui spread)
+    fee_in_bnb: bool = False             # comissao paga em BNB: nada sai da moeda comprada (sem poeira)
 
     def doubled_slippage(self) -> "CostModel":
-        return CostModel(self.taker_fee, self.maker_fee, self.half_spread,
-                         self.entry_slippage * 2, self.stop_slippage * 2)
+        return replace(self, entry_slippage=self.entry_slippage * 2, stop_slippage=self.stop_slippage * 2)
+
+    @property
+    def buy_fee_in_base(self) -> Decimal:
+        """Fracao da quantidade comprada que a taxa leva (zero quando a taxa e paga em BNB)."""
+        return ZERO if self.fee_in_bnb else self.taker_fee
+
+    @property
+    def buy_fee_outside(self) -> Decimal:
+        """Taxa da compra paga fora da moeda comprada (BNB), como fracao do valor comprado."""
+        return self.taker_fee if self.fee_in_bnb else ZERO
 
     def entry_price(self, ref: Decimal) -> Decimal:
         return D(ref) * (ONE + self.half_spread + self.entry_slippage)
@@ -60,7 +76,8 @@ class TradePlan:
     stop_trigger: Decimal = ZERO         # preco de disparo do stop (multiplo do tick)
     stop_fill: Decimal = ZERO            # preco estimado de execucao do stop
     qty_buy: Decimal = ZERO
-    entry_fee_ada: Decimal = ZERO
+    entry_fee_ada: Decimal = ZERO        # taxa da compra cobrada na moeda comprada (zero com BNB)
+    entry_fee_quote: Decimal = ZERO      # taxa da compra em moeda de cotacao (qualquer forma de pagamento)
     qty_net: Decimal = ZERO
     qty_sell: Decimal = ZERO
     dust: Decimal = ZERO
@@ -69,6 +86,7 @@ class TradePlan:
     capped_by_cash: bool = False
     loss_per_unit: Decimal = ZERO        # perda estimada por ADA comprada se sair no stop
     targets: dict = field(default_factory=dict)   # k -> TargetInfo
+    stop_market_fallback: bool = False   # stop-limite fora do PERCENT_PRICE_BY_SIDE: usar STOP_LOSS
 
     @property
     def cost_share(self) -> Decimal:
@@ -99,9 +117,9 @@ class TargetInfo:
 
 
 def _risk_for(q: Decimal, p: Decimal, s_fill: Decimal, rules: SymbolRules, c: CostModel):
-    qty_net = q * (ONE - c.taker_fee)
+    qty_net = q * (ONE - c.buy_fee_in_base)
     qty_sell = rules.round_qty_down(qty_net)
-    spend = q * p
+    spend = q * p * (ONE + c.buy_fee_outside)
     proceeds = qty_sell * s_fill * (ONE - c.taker_fee)
     return spend - proceeds, qty_net, qty_sell, spend
 
@@ -124,7 +142,8 @@ def plan_trade(equity, cash, entry_ref, stop_trigger, rules: SymbolRules, costs:
         plan.reasons.append(f"stop {stop_trigger} >= preco de entrada {entry_ref}: sem risco definido")
         return plan
 
-    loss_per_unit = plan.entry_price - (ONE - costs.taker_fee) * plan.stop_fill * (ONE - costs.taker_fee)
+    loss_per_unit = (plan.entry_price * (ONE + costs.buy_fee_outside)
+                     - (ONE - costs.buy_fee_in_base) * plan.stop_fill * (ONE - costs.taker_fee))
     plan.loss_per_unit = loss_per_unit
     if loss_per_unit <= 0:
         plan.reasons.append("perda por unidade nao positiva: stop acima do preco estimado")
@@ -150,7 +169,8 @@ def plan_trade(equity, cash, entry_ref, stop_trigger, rules: SymbolRules, costs:
         risk = qty_net = qty_sell = spend = ZERO
 
     plan.qty_buy = q
-    plan.entry_fee_ada = q * costs.taker_fee
+    plan.entry_fee_ada = q * costs.buy_fee_in_base
+    plan.entry_fee_quote = q * plan.entry_price * costs.taker_fee
     plan.qty_net, plan.qty_sell, plan.spend, plan.risk_1r = qty_net, qty_sell, spend, risk
     plan.dust = qty_net - qty_sell
 
@@ -169,6 +189,9 @@ def plan_trade(equity, cash, entry_ref, stop_trigger, rules: SymbolRules, costs:
     stop_limit = rules.round_price_down(plan.stop_fill)
     stop_errs = rules.check_order(qty_sell, stop_limit)
     plan.reasons += [f"venda no stop: {e}" for e in stop_errs]
+    # Stop muito longe do preco: o preco-limite de um STOP_LOSS_LIMIT seria recusado pelo filtro
+    # PERCENT_PRICE_BY_SIDE. O executor entao usa stop a mercado (STOP_LOSS) nessa posicao.
+    plan.stop_market_fallback = bool(rules.sell_price_errors(stop_limit, entry_ref))
 
     for k in multiples:
         k = D(k)
@@ -177,6 +200,8 @@ def plan_trade(equity, cash, entry_ref, stop_trigger, rules: SymbolRules, costs:
         proceeds = qty_sell * price * (ONE - costs.maker_fee)
         plan.targets[k] = TargetInfo(k, wanted, price, proceeds, proceeds - spend)
         plan.reasons += [f"venda no alvo {k}R: {e}" for e in rules.check_order(qty_sell, price)]
+        plan.reasons += [f"venda no alvo {k}R: {e}" for e in rules.sell_price_errors(price, entry_ref)
+                         if "acima" in e]
     if plan.risk_1r > plan.risk_budget:
         plan.reasons.append("risco apos arredondamento acima do orcamento")
     plan.ok = not plan.reasons
@@ -200,7 +225,8 @@ def explain(plan: TradePlan, rules: SymbolRules, costs: CostModel) -> str:
     pct = lambda x: f"{(D(x) * 100).normalize():f}%"
     L = []
     L.append("Custos assumidos (estimados):")
-    L.append(f"  taxa de compra a mercado (taker): {pct(costs.taker_fee)}, cobrada em ADA")
+    onde = "paga em BNB (nada sai da ADA)" if costs.fee_in_bnb else "cobrada em ADA"
+    L.append(f"  taxa de compra a mercado (taker): {pct(costs.taker_fee)}, {onde}")
     L.append(f"  taxa de venda no stop (taker):    {pct(costs.taker_fee)}")
     L.append(f"  taxa de venda no alvo (maker):    {pct(costs.maker_fee)}")
     L.append(f"  meio spread na compra:            {pct(costs.half_spread)}")
@@ -213,8 +239,13 @@ def explain(plan: TradePlan, rules: SymbolRules, costs: CostModel) -> str:
              f"(ref x (1 + {pct(costs.half_spread)} + {pct(costs.entry_slippage)}))")
     L.append(f"Stop (disparo): {plan.stop_trigger}  ->  execucao estimada {plan.stop_fill:.6f}")
     L.append(f"Quantidade comprada: {plan.qty_buy} ADA (multiplo de {rules.step_size})")
-    L.append(f"  gasto = {plan.qty_buy} x {plan.entry_price:.6f} = {plan.spend:.4f} {Q}")
-    L.append(f"  taxa da compra = {plan.entry_fee_ada:.8f} ADA -> recebe {plan.qty_net:.8f} ADA")
+    if costs.fee_in_bnb:
+        L.append(f"  gasto = {plan.qty_buy} x {plan.entry_price:.6f} x (1 + {costs.taker_fee}) = {plan.spend:.4f} {Q}"
+                 f" (inclui {plan.entry_fee_quote:.4f} {Q} de taxa paga em BNB)")
+        L.append(f"  recebe {plan.qty_net} ADA inteiros (a taxa nao sai da ADA)")
+    else:
+        L.append(f"  gasto = {plan.qty_buy} x {plan.entry_price:.6f} = {plan.spend:.4f} {Q}")
+        L.append(f"  taxa da compra = {plan.entry_fee_ada:.8f} ADA -> recebe {plan.qty_net:.8f} ADA")
     L.append(f"  vendavel = {plan.qty_sell} ADA; residuo abaixo do passo = {plan.dust:.8f} ADA")
     stop_proc = plan.qty_sell * plan.stop_fill * (ONE - costs.taker_fee)
     L.append(f"  receita no stop = {plan.qty_sell} x {plan.stop_fill:.6f} x (1 - {costs.taker_fee}) "

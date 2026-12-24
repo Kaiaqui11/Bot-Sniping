@@ -74,7 +74,23 @@ def test_catalogo_pre_registrado():
     assert len(vs) == 9 and all(v.simbolo == "BTCUSDT" for v in vs)
     saidas = {v.nome.split("-", 1)[1]: v.saida for v in vs}
     assert saidas["D1-2R"] == "alvo" and saidas["D1-CANAL"] == "canal" and saidas["D1-TSMOM"] == "sinal"
-    assert len(catalogo(("ADAUSDT", "BTCUSDT", "ETHUSDT"))) == 27
+    assert len(catalogo(("ADAUSDT", "BTCUSDT", "ETHUSDT"))) == 33   # 9 originais + 2 hipoteses por par
+
+
+def test_hipotese_tsmom_alvo_2_5r():
+    base, h = catalogo()["ADA-D1-TSMOM"], catalogo()["ADA-D1-TSMOM-2.5R"]
+    assert h.saida == "alvo" and h.alvos == (D("2.5"),)
+    # entrada e stop identicos ao D1-TSMOM: mesmo sinal nos mesmos candles
+    closes = [1.0] * 30 + [0.9] * 29 + [1.05]
+    bars = [mk(i, str(c), str(c * 1.01), str(c * 0.99), str(c), step=86_400_000) for i, c in enumerate(closes)]
+    sb, sh = entry_signal(base, bars, bars, TICK), entry_signal(h, bars, bars, TICK)
+    assert sb is not None and sh is not None and sb.stop_trigger == sh.stop_trigger
+    # sem saida por sinal: so alvo ou stop
+    falling = bars + [mk(60 + i, "0.8", "0.8", "0.8", "0.8", step=86_400_000) for i in range(3)]
+    assert not signal_exit(h, falling)
+    # fora do padrao do paper (que liga so -D1-CANAL e -D1-TSMOM)
+    from adabot.config import PAPER_PADRAO_SUFIXOS
+    assert not h.nome.endswith(PAPER_PADRAO_SUFIXOS)
 
 
 def _scenario(after):
@@ -186,6 +202,69 @@ def test_csv(tmp_path, usdt_rules):
     assert len(lines) == 2
 
 
+# ---------------------------------------------------------------- auditoria 17/12/2026
+def _synth(seed=11, days=240):
+    raw = synth_rows(seed, days, 0.40, drift=0.0004, vol=0.012)
+    return {iv: to_candles(r) for iv, r in raw.items()}
+
+
+def test_backtest_sem_vazamento_do_futuro_em_toda_a_serie(usdt_rules):
+    """Propriedade: cortar o historico em T nao muda nenhuma operacao que FECHOU antes de T.
+    Se alguma regra olhasse candles futuros, mudar/omitir o futuro mudaria o passado."""
+    d = _synth()
+    for nome in ("ADA-H4-CANAL", "ADA-H4-2R", "ADA-D1-TSMOM"):
+        spec = catalogo()[nome]
+        bars = d["4h"] if spec.intervalo == "4h" else d["1d"]
+        full = bt.run(bars, usdt_rules, CostModel(), spec, daily=d["1d"])
+        cut_ms = bars[len(bars) * 2 // 3].open_time
+        part = bt.run([b for b in bars if b.close_time < cut_ms], usdt_rules, CostModel(), spec,
+                      daily=[c for c in d["1d"] if c.close_time < cut_ms])
+        fechadas = lambda r: [(t.entrada_utc, t.saida_utc, t.resultado) for t in r.trades
+                              if t.saida_ms and t.saida_ms < cut_ms - 1 and not t.motivo_saida.startswith("aberta")]
+        assert fechadas(part) == fechadas(full), nome
+
+
+def test_poeira_nao_vira_lucro(usdt_rules):
+    """Achado C1: o lucro (patrimonio final - inicial) tem de ser a soma dos resultados das
+    operacoes; a poeira abaixo do stepSize vale zero, como no live, e aparece a parte."""
+    d = _synth(seed=5)
+    spec = catalogo()["ADA-H4-CANAL"]
+    r = bt.run(d["4h"], usdt_rules, CostModel(), spec, daily=d["1d"])
+    assert len(r.trades) >= 3
+    s = bt.summarize(r)
+    if r.open_at_end == 0:
+        assert abs(s["lucro_liquido"] - s["soma_resultados"]) < D("0.000001")
+    assert s["residuo_valor"] >= 0
+
+
+def test_reprova_expectativa_negativa():
+    row = {"operacoes_fechadas": 200, "expectativa_r": D("-0.05"), "exp_r_ic90_inf": -0.2,
+           "lucro_sem_top5": D("10")}
+    falhas = bt.passes_gate(row, {"lucro_liquido": D("50")})
+    assert any("expectativa" in f for f in falhas)
+
+
+def test_bootstrap_reprodutivel_e_coerente():
+    xs = [1.0, -1.0, 2.0, -1.0, -1.0, 3.0, -1.0, 0.5, -1.0, 2.5] * 5
+    a = bt.bootstrap_mean_ci(xs, reps=2000, block=3)
+    b = bt.bootstrap_mean_ci(xs, reps=2000, block=3)
+    assert a == b
+    m = sum(xs) / len(xs)
+    assert a[0] < m < a[1]
+
+
+def test_limites_de_perda_bloqueiam_entradas_no_backtest(usdt_rules):
+    d = _synth(seed=3)
+    spec = catalogo()["ADA-H4-CANAL"]
+    k = {(spec.simbolo, spec.intervalo): d["4h"]}
+    livre = bt.run_portfolio([spec], k, {spec.simbolo: d["1d"]}, {spec.simbolo: usdt_rules}, CostModel(),
+                             max_positions=1)
+    travado = bt.run_portfolio([spec], k, {spec.simbolo: d["1d"]}, {spec.simbolo: usdt_rules}, CostModel(),
+                               max_positions=1, max_drawdown_block=D("0.000001"))
+    assert len(travado.trades) <= len(livre.trades)
+    if len(livre.trades) > 1 and any(t.resultado < 0 for t in livre.trades):
+        assert any("queda maxima" in w for _, _, w in travado.skipped)
+
 def test_lucro_e_a_soma_das_operacoes_residuo_vale_zero(usdt_rules):
     """O residuo abaixo do stepSize nao pode virar uma posicao comprada escondida no patrimonio."""
     rows = synth_rows(5, 400, 0.5, drift=0.001)
@@ -195,3 +274,27 @@ def test_lucro_e_a_soma_das_operacoes_residuo_vale_zero(usdt_rules):
                          {"ADAUSDT": usdt_rules}, CostModel())
     assert r.trades and r.dust_value > 0
     assert abs(r.final_equity - r.start_equity - sum(t.resultado for t in r.trades)) < D("0.000001")
+
+
+def test_disjuntor_no_backtest_mesma_regra_do_live(usdt_rules):
+    """Modelo 'nenhum' = sem disjuntor; com 1 perda ja bloqueia, entradas sao recusadas, as
+    recusadas viram operacoes-sombra e o patrimonio continua sendo a soma das operacoes reais."""
+    from adabot.risk_guard import GuardConfig
+    rows = synth_rows(3, 400, 0.5, drift=0.0002, vol=0.012)
+    h4, d1 = to_candles(rows["4h"]), to_candles(rows["1d"])
+    specs = [s for s in variantes_padrao() if s.intervalo in ("4h", "1d")]
+    args = (specs, {("ADAUSDT", "4h"): h4, ("ADAUSDT", "1d"): d1}, {"ADAUSDT": d1}, {"ADAUSDT": usdt_rules},
+            CostModel())
+    livre = bt.run_portfolio(*args)
+    nada = bt.run_portfolio(*args, guard=GuardConfig(modelo="nenhum"))
+    assert [t.resultado for t in livre.trades] == [t.resultado for t in nada.trades]
+    duro = bt.run_portfolio(*args, guard=GuardConfig(modelo="consecutivas", max_perdas=1,
+                                                     perda_diaria_max=None))
+    assert any(t.resultado < 0 for t in livre.trades)
+    assert duro.blocks and all(b["estado"] == "CONSECUTIVE_LOSS_LIMIT" for b in duro.blocks)
+    assert any("disjuntor" in w for _, _, w in duro.skipped)
+    assert any(s["tipo"] == "entrada_recusada" for s in duro.shadow)
+    assert abs(duro.final_equity - duro.start_equity - sum(t.resultado for t in duro.trades)) < D("0.000001")
+    # bloqueio nunca dispara no mesmo dia em que nao houve perda; saidas forcadas registradas
+    forc = [t for t in duro.trades if t.motivo_saida == "bloqueio_diario"]
+    assert len(forc) == sum(1 for s in duro.shadow if s["tipo"] == "saida_forcada")

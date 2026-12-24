@@ -1,0 +1,5 @@
+lote,variante,busca_acerto,busca_exp_r,busca_exp_r_sem_custo,busca_lucro,busca_ops,busca_ops_dia,busca_t,passou_busca_e_validacao,teste_aberto,validacao_acerto,validacao_exp_r,validacao_exp_r_sem_custo,validacao_lucro,validacao_ops,validacao_ops_dia,validacao_t
+3,VOL20-4h-2x-1sd-seg48h,46.0,0.0324,0.0543,62.42,766,0.72,1.59,nao,nao,48.0,0.0713,0.1144,59.04,327,0.89,1.94
+3,VOL20-4h-3x-1sd-seg48h,47.3,0.0446,0.068,66.59,588,0.55,1.79,nao,nao,49.6,0.0961,0.1484,58.25,238,0.65,2.47
+3,VOL20-1h-5x-1sd-seg24h,46.0,0.0417,0.067,129.83,1192,1.12,2.58,nao,nao,45.3,0.0588,0.0918,68.8,461,1.26,1.76
+3,VOL20-1h-3x-1sd-seg24h,45.0,0.0219,0.0498,91.6,1650,1.55,1.77,nao,nao,41.5,0.036,0.0633,57.14,633,1.73,1.35
