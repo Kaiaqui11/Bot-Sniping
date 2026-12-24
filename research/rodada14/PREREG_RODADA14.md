@@ -38,3 +38,12 @@ Diagnostico na busca (antes de custos): fundo duplo -0,40%/op, triangulo -0,25%,
  F2 volume: candle do rompimento com volume > 1,5x a media de 20 candles (confirmacao classica de rompimento).
  F1+F2 juntas.
 4 padroes x 3 = 12 variantes. Busca e 2024 ja foram vistas nesses padroes: uma variante que passe vale menos como evidencia.
+
+## Adendo 14c (24/12, antes de rodar) - material gratuito do proprio Carver (blog qoppac)
+Fontes: qoppac.blogspot.com/2020/01/skew-and-kurtosis-as-trading-rules.html e /2017/06/some-more-trading-rules.html.
+Universo dinamico top 30 por volume (930 perpetuos com deslistados), rebalanceio semanal, perpetuo 0,10%/lado + funding real.
+ SK180 e SK365: assimetria (skew) dos retornos diarios dos ultimos 180/365 dias, relativa ao universo (versao "_rv");
+   comprado no quintil de skew mais negativo, vendido no mais positivo (Carver: ativos com skew negativo pagam premio).
+ SK365-long: so a ponta comprada (5 moedas de skew mais negativo), Spot 0,175%/lado.
+ XSMR180: reversao entre moedas em 6 meses (Carver): comprado no quintil que mais caiu em 180 dias, vendido no que mais subiu.
+Criterio de sempre (Sharpe busca >= 1 e ret > 0; validacao ret > 0 e Sharpe >= 0,5).
