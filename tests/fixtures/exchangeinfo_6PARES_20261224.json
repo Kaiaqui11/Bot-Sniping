@@ -1,0 +1,239 @@
+{
+ "_origem": "exchangeInfo real lido em 2026-12-24 pelos papers do PC (tick, lote e valor minimo; demais filtros omitidos)",
+ "symbols": [
+  {
+   "symbol": "ADAUSDT",
+   "status": "TRADING",
+   "baseAsset": "ADA",
+   "quoteAsset": "USDT",
+   "orderTypes": [
+    "LIMIT",
+    "LIMIT_MAKER",
+    "MARKET",
+    "STOP_LOSS",
+    "STOP_LOSS_LIMIT",
+    "TAKE_PROFIT",
+    "TAKE_PROFIT_LIMIT"
+   ],
+   "ocoAllowed": true,
+   "isSpotTradingAllowed": true,
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "minPrice": "0.00010000",
+     "maxPrice": "1000000.00000000",
+     "tickSize": "0.00010000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "minQty": "0.10000000",
+     "maxQty": "900000",
+     "stepSize": "0.10000000"
+    },
+    {
+     "filterType": "NOTIONAL",
+     "minNotional": "5.00000000",
+     "applyMinToMarket": true,
+     "maxNotional": "9000000.00000000",
+     "applyMaxToMarket": false,
+     "avgPriceMins": 5
+    }
+   ]
+  },
+  {
+   "symbol": "BTCUSDT",
+   "status": "TRADING",
+   "baseAsset": "BTC",
+   "quoteAsset": "USDT",
+   "orderTypes": [
+    "LIMIT",
+    "LIMIT_MAKER",
+    "MARKET",
+    "STOP_LOSS",
+    "STOP_LOSS_LIMIT",
+    "TAKE_PROFIT",
+    "TAKE_PROFIT_LIMIT"
+   ],
+   "ocoAllowed": true,
+   "isSpotTradingAllowed": true,
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "minPrice": "0.01000000",
+     "maxPrice": "1000000.00000000",
+     "tickSize": "0.01000000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "minQty": "0.00001000",
+     "maxQty": "9000",
+     "stepSize": "0.00001000"
+    },
+    {
+     "filterType": "NOTIONAL",
+     "minNotional": "5.00000000",
+     "applyMinToMarket": true,
+     "maxNotional": "9000000.00000000",
+     "applyMaxToMarket": false,
+     "avgPriceMins": 5
+    }
+   ]
+  },
+  {
+   "symbol": "ETHUSDT",
+   "status": "TRADING",
+   "baseAsset": "ETH",
+   "quoteAsset": "USDT",
+   "orderTypes": [
+    "LIMIT",
+    "LIMIT_MAKER",
+    "MARKET",
+    "STOP_LOSS",
+    "STOP_LOSS_LIMIT",
+    "TAKE_PROFIT",
+    "TAKE_PROFIT_LIMIT"
+   ],
+   "ocoAllowed": true,
+   "isSpotTradingAllowed": true,
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "minPrice": "0.01000000",
+     "maxPrice": "1000000.00000000",
+     "tickSize": "0.01000000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "minQty": "0.00010000",
+     "maxQty": "9000",
+     "stepSize": "0.00010000"
+    },
+    {
+     "filterType": "NOTIONAL",
+     "minNotional": "5.00000000",
+     "applyMinToMarket": true,
+     "maxNotional": "9000000.00000000",
+     "applyMaxToMarket": false,
+     "avgPriceMins": 5
+    }
+   ]
+  },
+  {
+   "symbol": "SOLUSDT",
+   "status": "TRADING",
+   "baseAsset": "SOL",
+   "quoteAsset": "USDT",
+   "orderTypes": [
+    "LIMIT",
+    "LIMIT_MAKER",
+    "MARKET",
+    "STOP_LOSS",
+    "STOP_LOSS_LIMIT",
+    "TAKE_PROFIT",
+    "TAKE_PROFIT_LIMIT"
+   ],
+   "ocoAllowed": true,
+   "isSpotTradingAllowed": true,
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "minPrice": "0.01000000",
+     "maxPrice": "1000000.00000000",
+     "tickSize": "0.01000000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "minQty": "0.00100000",
+     "maxQty": "90000",
+     "stepSize": "0.00100000"
+    },
+    {
+     "filterType": "NOTIONAL",
+     "minNotional": "5.00000000",
+     "applyMinToMarket": true,
+     "maxNotional": "9000000.00000000",
+     "applyMaxToMarket": false,
+     "avgPriceMins": 5
+    }
+   ]
+  },
+  {
+   "symbol": "XRPUSDT",
+   "status": "TRADING",
+   "baseAsset": "XRP",
+   "quoteAsset": "USDT",
+   "orderTypes": [
+    "LIMIT",
+    "LIMIT_MAKER",
+    "MARKET",
+    "STOP_LOSS",
+    "STOP_LOSS_LIMIT",
+    "TAKE_PROFIT",
+    "TAKE_PROFIT_LIMIT"
+   ],
+   "ocoAllowed": true,
+   "isSpotTradingAllowed": true,
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "minPrice": "0.00010000",
+     "maxPrice": "1000000.00000000",
+     "tickSize": "0.00010000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "minQty": "0.10000000",
+     "maxQty": "9222449",
+     "stepSize": "0.10000000"
+    },
+    {
+     "filterType": "NOTIONAL",
+     "minNotional": "5.00000000",
+     "applyMinToMarket": true,
+     "maxNotional": "9000000.00000000",
+     "applyMaxToMarket": false,
+     "avgPriceMins": 5
+    }
+   ]
+  },
+  {
+   "symbol": "BNBUSDT",
+   "status": "TRADING",
+   "baseAsset": "BNB",
+   "quoteAsset": "USDT",
+   "orderTypes": [
+    "LIMIT",
+    "LIMIT_MAKER",
+    "MARKET",
+    "STOP_LOSS",
+    "STOP_LOSS_LIMIT",
+    "TAKE_PROFIT",
+    "TAKE_PROFIT_LIMIT"
+   ],
+   "ocoAllowed": true,
+   "isSpotTradingAllowed": true,
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "minPrice": "0.10000000",
+     "maxPrice": "1000000.00000000",
+     "tickSize": "0.10000000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "minQty": "0.00100000",
+     "maxQty": "900000",
+     "stepSize": "0.00100000"
+    },
+    {
+     "filterType": "NOTIONAL",
+     "minNotional": "5.00000000",
+     "applyMinToMarket": true,
+     "maxNotional": "9000000.00000000",
+     "applyMaxToMarket": false,
+     "avgPriceMins": 5
+    }
+   ]
+  }
+ ]
+}
