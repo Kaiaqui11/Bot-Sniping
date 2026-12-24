@@ -25,3 +25,13 @@ prazo máximo 48 h. Uma posição por par. Se stop e alvo caem no mesmo candle d
 Risco 0,25% do capital por operação. Retorno diário da carteira → Sharpe anual.
 Aprovação (mesmo critério de sempre): busca fev/2021–dez/2023 com Sharpe ≥ 1 e retorno > 0; validação 2024 com retorno > 0 e
 Sharpe ≥ 0,5. Teste 2025-01..2026-11 aberto uma vez só para quem passar. Forex fica para quando houver dados de 5 min.
+
+## Adendo (24/12, antes de rodar): Forex e ouro
+Mesmas regras U1 e U2, sem nenhum ajuste. Dados: HistData.com, candles de 1 min (preço de compra/bid), horário EST fixo (UTC-5),
+agrupados em 5 min. Pares: GBP/JPY, EUR/USD, XAU/USD. Mesmos períodos (busca fev/2021–2023, validação 2024, teste fechado).
+Dia de negociação termina às 17h de Nova York (22h UTC no horário de inverno; uso 22h UTC fixo) para a média diária de 20.
+Custos de ida e volta (conta ECN de pessoa física: spread médio + comissão ~7 USD por lote + deslizamento):
+- EUR/USD 1,2 pip (0,00012); GBP/JPY 2,0 pips (0,020); ouro 0,40 USD por onça.
+- Custo de virar a noite (swap), cobrado pelo tempo na posição: ouro 6% ao ano (compra ou venda); Forex 2% ao ano.
+Gaps: se o candle abre além do stop, a saída é no preço de abertura (vale para todos os mercados nesta rodada).
+O resto (risco 0,25%, stop 1 ATR de 1h, alvo 2,5R, até 48 h, critério de aprovação) é igual.
